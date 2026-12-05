@@ -1,0 +1,4 @@
+.gimnast-service, .gimnast-notice { font: 15px/1.5 system-ui,sans-serif; color:#17283d; box-sizing:border-box; }
+.gimnast-service { max-width:720px; margin:60px auto; padding:24px; }
+.gimnast-notice { padding:12px; background:#fff3d8; }
+.gimnast-answer { white-space:pre-wrap; }

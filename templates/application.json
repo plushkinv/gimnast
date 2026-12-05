@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "application",
+  "version": "1",
+  "web": {
+    "builtin": "application"
+  },
+  "title": {
+    "$text": "template.26b855cc1660"
+  },
+  "description": {
+    "$text": "template.d6e4ea39654e"
+  },
+  "changes": [
+    {
+      "$text": "template.c926804b60da"
+    },
+    {
+      "$text": "template.cb94b0155062"
+    },
+    {
+      "$text": "template.189bb2e4ebb2"
+    },
+    {
+      "$text": "template.95809aa068bb"
+    }
+  ],
+  "operations": [
+    {
+      "operation": "page.update",
+      "page_key": "main",
+      "patch": {
+        "text_custom": {
+          "$text": "template.c7c65b2e30e4"
+        },
+        "image_custom": "",
+        "media_type_custom": null,
+        "buttons_custom": [
+          {
+            "id": "application",
+            "label": {
+              "$text": "template.be432c828c4d"
+            },
+            "action_type": "web_app",
+            "action_value": "/",
+            "row": 0,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "forms",
+            "label": {
+              "$text": "template.5590a53a369d"
+            },
+            "action_type": "internal",
+            "action_value": "cmd_forms",
+            "row": 1,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "workflows",
+            "label": {
+              "$text": "template.35e17838db65"
+            },
+            "action_type": "internal",
+            "action_value": "cmd_workflows",
+            "row": 2,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "support",
+            "label": {
+              "$text": "template.f0012086d52e"
+            },
+            "action_type": "internal",
+            "action_value": "cmd_support",
+            "row": 3,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "admin_panel",
+            "label": {
+              "$text": "template.a4bba03c40fd"
+            },
+            "action_type": "callback",
+            "action_value": "admin_panel",
+            "row": 4,
+            "col": 0,
+            "is_hidden": false,
+            "access_policy": {
+              "permissions": "core.admin.access"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

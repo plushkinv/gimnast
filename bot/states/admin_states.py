@@ -1,0 +1,51 @@
+"""FSM states used by retained administrator workflows."""
+
+from aiogram.fsm.state import State, StatesGroup
+
+
+class AdminStates(StatesGroup):
+    admin_menu = State()
+    users_menu = State()
+    users_list = State()
+    user_view = State()
+    waiting_user_id = State()
+    resource_waiting_reference = State()
+    support_waiting_message = State()
+    broadcast_menu = State()
+    broadcast_waiting_message = State()
+    broadcast_audience_json = State()
+    waiting_for_message = State()
+    waiting_for_link_url = State()
+    waiting_for_link_button_name = State()
+    extension_setting_value = State()
+    extension_admin_collection_search = State()
+    extension_admin_form_value = State()
+    custom_reset_confirm_phrase = State()
+    yadreno_waiting_api_key = State()
+    yadreno_chat = State()
+    form_create_json = State()
+    form_revision_json = State()
+    form_field_json = State()
+    workflow_create_json = State()
+    workflow_revision_json = State()
+    workflow_step_json = State()
+    fulfillment_template_json = State()
+    schedule_create_json = State()
+    schedule_update_json = State()
+    catalog_group_json = State()
+    catalog_product_json = State()
+    catalog_offer_json = State()
+    inventory_json = State()
+    inventory_policy = State()
+    catalog_quick_group_name = State()
+    catalog_quick_product_name = State()
+    catalog_quick_product_price = State()
+    payment_provider_json = State()
+    order_filter_value = State()
+    promo_json = State()
+    coupon_json = State()
+    lapsed_campaign_json = State()
+    referral_program_json = State()
+
+
+__all__ = ["AdminStates"]

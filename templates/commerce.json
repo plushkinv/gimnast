@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "id": "commerce",
+  "version": "1",
+  "web": {
+    "builtin": "commerce"
+  },
+  "title": {
+    "$text": "template.65cc014f21bc"
+  },
+  "description": {
+    "$text": "template.2274b26ee735"
+  },
+  "changes": [
+    {
+      "$text": "template.30c231f7645b"
+    },
+    {
+      "$text": "template.7a69c0df9fca"
+    },
+    {
+      "$text": "template.8bcf5d773c52"
+    }
+  ],
+  "operations": [
+    {
+      "operation": "setting.set",
+      "key": "catalog_enabled",
+      "value": true
+    },
+    {
+      "operation": "page.update",
+      "page_key": "main",
+      "patch": {
+        "text_custom": {
+          "$text": "template.a8acb4528084"
+        },
+        "image_custom": "",
+        "media_type_custom": null,
+        "buttons_custom": [
+          {
+            "id": "catalog",
+            "label": {
+              "$text": "template.d0ef3540b088"
+            },
+            "action_type": "internal",
+            "action_value": "cmd_catalog",
+            "row": 0,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "cart",
+            "label": {
+              "$text": "template.ec1808413ddc"
+            },
+            "action_type": "internal",
+            "action_value": "cmd_cart",
+            "row": 1,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "orders",
+            "label": {
+              "$text": "template.13fac71919ff"
+            },
+            "action_type": "internal",
+            "action_value": "cmd_orders",
+            "row": 2,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "mini_app",
+            "label": {
+              "$text": "template.fe2513f29908"
+            },
+            "action_type": "web_app",
+            "action_value": "/",
+            "row": 3,
+            "col": 0,
+            "is_hidden": false
+          },
+          {
+            "id": "admin_panel",
+            "label": {
+              "$text": "template.853e07f23a0e"
+            },
+            "action_type": "callback",
+            "action_value": "admin_panel",
+            "row": 4,
+            "col": 0,
+            "is_hidden": false,
+            "access_policy": {
+              "permissions": "core.admin.access"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

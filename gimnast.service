@@ -1,0 +1,19 @@
+[Unit]
+Description=Гимнаст Telegram Bot
+Wants=network-online.target gimnast-worker.service
+After=network-online.target
+Before=gimnast-worker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/gimnast
+ExecStart=/root/gimnast/venv/bin/python main.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

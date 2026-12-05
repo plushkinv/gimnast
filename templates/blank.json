@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "id": "blank",
+  "version": "1",
+  "web": {
+    "builtin": "blank"
+  },
+  "title": {
+    "$text": "template.0a9eb3cb94d2"
+  },
+  "description": {
+    "$text": "template.83ab7b52786a"
+  },
+  "changes": [
+    {
+      "$text": "template.24e15793c36f"
+    },
+    {
+      "$text": "template.c6bfd1ce42d6"
+    },
+    {
+      "$text": "template.615ee8746efc"
+    }
+  ],
+  "operations": [
+    {
+      "operation": "page.update",
+      "page_key": "main",
+      "patch": {
+        "text_custom": {
+          "$text": "template.6fc701f21db5"
+        },
+        "image_custom": "",
+        "media_type_custom": null,
+        "buttons_custom": [
+          {
+            "id": "admin_panel",
+            "label": {
+              "$text": "template.2b3144241602"
+            },
+            "action_type": "callback",
+            "action_value": "admin_panel",
+            "row": 0,
+            "col": 0,
+            "is_hidden": false,
+            "access_policy": {
+              "permissions": "core.admin.access"
+            }
+          },
+          {
+            "id": "mini_app",
+            "label": {
+              "$text": "template.1e7886fba8a9"
+            },
+            "action_type": "web_app",
+            "action_value": "/",
+            "row": 1,
+            "col": 0,
+            "is_hidden": false
+          }
+        ]
+      }
+    },
+    {
+      "operation": "setting.set",
+      "key": "catalog_enabled",
+      "value": false
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+.gimnast-auth { color-scheme: light dark; --auth-bg: #fff; --auth-text: #17283d; --auth-border: #8293a4; --auth-muted: #eff4f8; --auth-accent: #163e64; --auth-on-accent: #fff; max-width: 520px; margin: 32px auto; padding: 24px; background: var(--auth-bg); color: var(--auth-text); font: 16px/1.5 system-ui, sans-serif; box-sizing: border-box; border-radius: 16px; }
+.gimnast-auth * { box-sizing: border-box; }
+.gimnast-auth h1 { margin: 24px 0 16px; font-size: 28px; }
+.gimnast-auth nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.gimnast-auth fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.gimnast-auth label { display: block; margin: 18px 0 6px; }
+.gimnast-auth input:not([type=checkbox]), .gimnast-auth select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--auth-border); border-radius: 8px; color: var(--auth-text); background: var(--auth-bg); font: inherit; }
+.gimnast-auth button { min-height: 44px; padding: 10px 16px; margin: 8px 0; border: 1px solid var(--auth-border); border-radius: 8px; background: var(--auth-muted); color: var(--auth-text); cursor: pointer; font: inherit; }
+.gimnast-auth .auth-primary { display: block; width: 100%; background: var(--auth-accent); color: var(--auth-on-accent); margin-top: 24px; }
+.gimnast-auth button:disabled { opacity: .6; cursor: default; }
+.gimnast-auth :focus-visible { outline: 3px solid var(--auth-accent); outline-offset: 3px; }
+.gimnast-auth [aria-current=page] { border-width: 2px; font-weight: 700; }
+.gimnast-auth a { color: var(--auth-accent); text-underline-offset: 3px; }
+.gimnast-auth small { display: block; }
+.gimnast-auth .auth-hint { background: var(--auth-muted); padding: 12px; border-radius: 8px; }
+.gimnast-auth .auth-error { border: 2px solid #b33c22; padding: 12px; border-radius: 8px; }
+.gimnast-auth details { border-top: 1px solid var(--auth-border); margin-top: 24px; padding-top: 18px; }
+.gimnast-auth summary { cursor: pointer; min-height: 44px; }
+@media (max-width: 560px) { .gimnast-auth { margin: 0; min-height: 100dvh; border-radius: 0; padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); } }
+@media (prefers-color-scheme: dark) { .gimnast-auth { --auth-bg: #132131; --auth-text: #edf3f8; --auth-border: #8098b0; --auth-muted: #23384e; --auth-accent: #add5ff; --auth-on-accent: #122337; } }

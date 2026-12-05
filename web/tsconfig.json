@@ -1,0 +1,45 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@gimnast/project-i18n": ["./scaffold/i18n.ts"],
+      "@gimnast/preview": ["./src/preview-contract.ts"],
+      "@gimnast/project-preview": ["./src/preview-empty.ts"],
+      "@gimnast/project": [
+        "./scaffold/App.tsx"
+      ],
+      "@gimnast/sdk": [
+        "./src/sdk.ts"
+      ],
+      "@gimnast/commerce": [
+        "./src/commerce/App.tsx"
+      ],
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react/*": [
+        "./node_modules/@types/react/*"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "scaffold",
+    "commerce",
+    "vite.config.ts",
+    "application"
+  ]
+}
