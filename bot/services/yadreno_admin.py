@@ -53,7 +53,10 @@ from bot.services.yadreno_admin_customization_tools import (
     execute_customization_tool,
 )
 from bot.services.installation_inspection import _execute_installation_inspection_tool
-from bot.services.yadreno_admin_hub_contract import KNOWLEDGE_VERSION
+from bot.services.yadreno_admin_hub_contract import (
+    KNOWLEDGE_VERSION, YADRENO_ADMIN_BROADCAST_TOPIC_ID, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
+    YADRENO_ADMIN_WEB_TOPIC_ID, YADRENO_ADMIN_YAA_TOPIC_ID,
+)
 from bot.version import BOT_COMMIT, BOT_RELEASE
 from config import RETRY_CONFIG
 from database.requests import (
@@ -89,12 +92,6 @@ _preferred_hub: str | None = None
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TMP_DIR = PROJECT_ROOT / "tmp"
 UPLOAD_TMP_DIR = TMP_DIR / "yadreno_uploads"
-YADRENO_ADMIN_CHAT_TOPIC_ID = 0
-YADRENO_ADMIN_YAA_TOPIC_ID = 1001
-YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID = 1002
-YADRENO_ADMIN_BROADCAST_TOPIC_ID = 1003
-YADRENO_ADMIN_WEB_TOPIC_ID = 1004
-YADRENO_ADMIN_DEFAULT_SKILL_ID = "gimnast"
 YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID = "gimnast_customization"
 YADRENO_ADMIN_BROADCAST_SKILL_ID = "gimnast_broadcast"
 YADRENO_ADMIN_SATELLITE_TYPE = "gimnast"
@@ -264,19 +261,15 @@ def yadreno_admin_skill_id_for_topic(
     requested_skill_id: Optional[str] = None,
 ) -> str:
     """Resolve the skill id sent to the hub for a local Yadreno Admin lane."""
-    requested = (requested_skill_id or "").strip()
     if is_yadreno_admin_broadcast_topic(topic_id):
-        return YADRENO_ADMIN_BROADCAST_SKILL_ID
-    if is_yadreno_admin_customization_topic(topic_id):
-        if requested and requested != YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID:
-            raise YadrenoAdminError("customization topic requires its registered skill", kind="protocol")
-        return YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID
-    if requested in {
-        YADRENO_ADMIN_DEFAULT_SKILL_ID,
-        YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID,
-    }:
-        return requested
-    return YADRENO_ADMIN_DEFAULT_SKILL_ID
+        skill = YADRENO_ADMIN_BROADCAST_SKILL_ID
+    elif is_yadreno_admin_customization_topic(topic_id):
+        skill = YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID
+    else:
+        raise YadrenoAdminError("unsupported assistant topic", kind="protocol")
+    if requested_skill_id and requested_skill_id != skill:
+        raise YadrenoAdminError("assistant topic requires its registered skill", kind="protocol")
+    return skill
 
 
 def _core_policy_for_skill(skill_id: str) -> Optional[bool]:
@@ -572,14 +565,14 @@ _startup_observers: set[asyncio.Task] = set()
 
 def _lane_key(
     telegram_id: int,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> RequestLaneKey:
     return get_yadreno_admin_installation_key_id(), int(topic_id)
 
 
 def get_active_request_id(
     telegram_id: int,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> Optional[int]:
     """Returns the active request_id of the administrator, if any."""
     key = _lane_key(telegram_id, topic_id)
@@ -591,7 +584,7 @@ def get_active_request_id(
 
 def get_last_request_id(
     telegram_id: int,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> Optional[int]:
     """Returns the last request_id for manual recovery."""
     key = _lane_key(telegram_id, topic_id)
@@ -603,7 +596,7 @@ def get_last_request_id(
 
 def is_local_request_active(
     telegram_id: int,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> bool:
     """Checks whether the current process is polling for lane."""
     return _lane_key(telegram_id, topic_id) in _active_requests
@@ -751,7 +744,7 @@ def _windows_pid_is_running(pid: int) -> bool:
 
 def get_local_tool_diagnostics(
     request_id: Optional[int],
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> dict[str, Any]:
     """Returns local diagnostics running tool_call for hub /cancel."""
     if request_id is None:
@@ -1221,11 +1214,7 @@ async def _negotiate_runtime_context_support(
     if not identity_supported:
         raise _incompatible_hub(skill_id, "capability response mismatch")
     advertised = {item for item in capabilities if isinstance(item, str)}
-    required = {RUNTIME_CONTEXT_CAPABILITY, KNOWLEDGE_VERSION_CAPABILITY}
-    if skill_id == YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID:
-        required.update({
-            CUSTOMIZATION_TOOLS_CAPABILITY,
-        })
+    required = {RUNTIME_CONTEXT_CAPABILITY, KNOWLEDGE_VERSION_CAPABILITY, CUSTOMIZATION_TOOLS_CAPABILITY}
     missing = sorted(required - advertised)
     if missing:
         raise _incompatible_hub(skill_id, f"missing required capabilities: {', '.join(missing)}")
@@ -1236,11 +1225,6 @@ async def _negotiate_runtime_context_support(
 
 def _validate_specialized_hub_response(data: dict[str, Any], skill_id: str) -> None:
     """Reject fallback after customization or broadcast negotiation."""
-    if skill_id not in {
-        YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID,
-        YADRENO_ADMIN_BROADCAST_SKILL_ID,
-    }:
-        return
     if data.get("satellite_type") != YADRENO_ADMIN_SATELLITE_TYPE:
         raise _incompatible_hub(
             skill_id,
@@ -1915,7 +1899,7 @@ def _core_guard_integrity_error_for_tool(
 async def _run_tool_call(
     event: dict[str, Any],
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     telegram_id: int = 0,
     hub_authenticated: bool = False,
     expected_skill_id: str | None = None,
@@ -1927,6 +1911,12 @@ async def _run_tool_call(
     tool = str(event.get("tool") or "")
     raw_args = event.get("args")
     args = raw_args or {}
+    try:
+        registered_skill = yadreno_admin_skill_id_for_topic(topic_id, expected_skill_id)
+        if event.get("skill_id", registered_skill) != registered_skill:
+            raise YadrenoAdminError("tool call skill does not match the assistant topic", kind="protocol")
+    except YadrenoAdminError as exc:
+        return {"result": "", "error": str(exc)}
     if hub_authenticated:
         from bot.utils.admin import can_use_yadreno_admin
 
@@ -1935,7 +1925,7 @@ async def _run_tool_call(
     image_call = image_tools.uses_image(tool, args)
     if image_call and (not hub_authenticated or image_request is None or session is None
                        or image_request.author != telegram_id or image_request.topic != topic_id
-                       or expected_skill_id != yadreno_admin_skill_id_for_topic(topic_id)):
+                       or expected_skill_id != registered_skill):
         return {"result": "", "error": "generated image was not negotiated for this request"}
 
     async def image_outcome(operation):
@@ -1954,10 +1944,8 @@ async def _run_tool_call(
         authorized = (
             hub_authenticated and binding and binding.get('active') and binding.get('telegram_id') == telegram_id
             and binding.get('topic_id') == topic_id and binding.get('skill_id') == expected_skill_id
-            and expected_skill_id in {YADRENO_ADMIN_DEFAULT_SKILL_ID, YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID}
-            and expected_skill_id == yadreno_admin_skill_id_for_topic(topic_id)
+            and expected_skill_id == YADRENO_ADMIN_CUSTOMIZATION_SKILL_ID
             and event.get('satellite_type') == YADRENO_ADMIN_SATELLITE_TYPE
-            and event.get('skill_id', expected_skill_id) == expected_skill_id
         )
         if tool == 'satellite_edit_files' and (not authorized or FILE_EDITS_CAPABILITY not in binding.get('capabilities', ())):
             return {"result": "", "error": "File edits were not authorized for this request"}
@@ -2029,16 +2017,6 @@ async def _run_tool_call(
         }
         _log_tool_audit(event, result)
         return result
-    if tool in CUSTOMIZATION_TOOL_NAMES and not is_yadreno_admin_customization_topic(topic_id):
-        result = {
-            "result": "",
-            "error": (
-                f"{tool} is allowed only in customization topics 1001, 1002 and 1004"
-            ),
-        }
-        _log_tool_audit(event, result)
-        return result
-
     if tool in {"satellite_execute", "satellite_run_script"}:
         try:
             _validated_secret_env(args)
@@ -2401,7 +2379,7 @@ async def run_dialog(
     api_key: str,
     message: str,
     *,
-    topic_id: int = 0,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     skill_id: Optional[str] = None,
     runtime_context: Optional[dict[str, Any]] = None,
     progress_callback: Optional[ProgressCallback] = None,
@@ -2504,7 +2482,7 @@ async def run_dialog_with_uploads(
     message: str,
     uploads: list[YadrenoAdminUpload],
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     skill_id: Optional[str] = None,
     runtime_context: Optional[dict[str, Any]] = None,
     progress_callback: Optional[ProgressCallback] = None,
@@ -2647,7 +2625,7 @@ async def resume_active_dialog(
     telegram_id: int,
     api_key: str,
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     progress_callback: Optional[ProgressCallback] = None,
     request_id: int | None = None,
 ) -> Optional[YadrenoAdminFinal]:
@@ -2708,7 +2686,7 @@ def _final_from_event(request_id, event, api_key, topic_id):
                              image_request=request, attachment_errors=errors)
 
 
-def _latest_from_event(request_id: int, event: Optional[dict[str, Any]], *, api_key='', topic_id=0) -> YadrenoAdminLatest:
+def _latest_from_event(request_id: int, event: Optional[dict[str, Any]], *, api_key='', topic_id=YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID) -> YadrenoAdminLatest:
     """Converts a hub snapshot into a local structure without tool_call."""
     if not event:
         return YadrenoAdminLatest(request_id=request_id)
@@ -2784,7 +2762,7 @@ async def fetch_dialog_status(
     telegram_id: int,
     api_key: str,
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     request_id: Optional[int] = None,
 ) -> Optional[YadrenoAdminHubStatus]:
     """Reads hub /status and applies secure local cleanup solutions."""
@@ -2817,7 +2795,7 @@ async def fetch_latest_dialog_event(
     telegram_id: int,
     api_key: str,
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     request_id: int | None = None,
 ) -> Optional[YadrenoAdminLatest]:
     """Reads the latest snapshot via /latest, without consuming /poll."""
@@ -2881,7 +2859,7 @@ async def start_new_chat(
     telegram_id: int,
     api_key: str,
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     skill_id: Optional[str] = None,
 ) -> YadrenoAdminNewChatResult:
     """Asks the hub to close the active satellite session if the lane is free."""
@@ -2933,7 +2911,7 @@ async def cancel_active_dialog(
     telegram_id: int,
     api_key: str,
     *,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> YadrenoAdminCancelResult:
     """Cancels an active admin request, if any."""
     installation_key = get_yadreno_admin_installation_key_id()
@@ -3055,9 +3033,19 @@ async def recover_active_dialogs_on_startup(bot: Any) -> None:
     api_key = get_yadreno_admin_api_key()
     if not api_key:
         return
-    active_requests = list_yadreno_admin_active_requests()
+    active_requests = []
+    for item in list_yadreno_admin_active_requests():
+        topic = item["topic_id"]
+        if is_yadreno_admin_customization_topic(topic) or is_yadreno_admin_broadcast_topic(topic):
+            active_requests.append(item)
+        else:
+            clear_yadreno_admin_active_request_id(item["telegram_id"], topic, item["request_id"])
     installation = hub_images.key_id(api_key)
     for saved in image_receipts.pending_image_requests(installation):
+        try:
+            yadreno_admin_skill_id_for_topic(saved['topic_id'], saved['skill_id'])
+        except YadrenoAdminError:
+            continue
         request_id = saved['request_id']
         for file_id, entry in saved['final_images'].items():
             if entry['state'] == 'sending':
@@ -3085,7 +3073,7 @@ async def recover_active_dialogs_on_startup(bot: Any) -> None:
                 await send_background_page(
                     bot, telegram_id=telegram_id, request_id=f"yaa:configuration:{telegram_id}",
                     page_key="yaa_error_configuration",
-                    context={"data": yadreno_page_data(YADRENO_ADMIN_CHAT_TOPIC_ID, controls="chat")},
+                    context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, controls="chat")},
                 )
             except Exception as delivery_error:
                 logger.warning(

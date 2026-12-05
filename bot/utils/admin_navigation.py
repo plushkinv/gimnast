@@ -7,10 +7,12 @@ import logging
 import re
 from typing import Any
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
 from bot.application.context import ExecutionContext
 from bot.services.authorization import actor_has_permission
 from database.page_access import normalize_access_policy
-from database.requests import get_setting, get_users_stats
+from database.requests import get_admin_navigation_buttons, get_setting, get_users_stats
 
 
 logger = logging.getLogger(__name__)
@@ -121,8 +123,19 @@ async def history_back_callback(state, section: str, user_id: int | None, defaul
     return default
 
 
+def pin_admin_navigation(keyboard: InlineKeyboardMarkup, locale: str) -> InlineKeyboardMarkup:
+    """Place localized stock actions after all editable, template and hook rows."""
+    buttons = get_admin_navigation_buttons(locale)
+    reserved = {button["action_value"] for button in buttons}
+    rows = [[button for button in row if button.callback_data not in reserved]
+            for row in keyboard.inline_keyboard]
+    footer = [[InlineKeyboardButton(text=button["label"], callback_data=button["action_value"],
+                                    style=button.get("color"))] for button in buttons]
+    return InlineKeyboardMarkup(inline_keyboard=[row for row in rows if row] + footer)
+
+
 __all__ = [
     "build_admin_home_data", "can_open_admin_landing", "normalize_admin_landing_pages",
-    "select_admin_landing_page", "parse_history_list", "history_list_data",
+    "select_admin_landing_page", "pin_admin_navigation", "parse_history_list", "history_list_data",
     "remember_history_list", "history_back_callback",
 ]

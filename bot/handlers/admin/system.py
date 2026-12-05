@@ -42,7 +42,7 @@ from bot.utils.git_utils import (
 from bot.version import BOT_COMMIT, BOT_RELEASE
 from bot.utils.yadreno_admin_pages import yadreno_page_data
 from bot.services.yadreno_admin import (
-    YADRENO_ADMIN_CHAT_TOPIC_ID,
+    YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     YadrenoAdminError,
     YadrenoAdminUpload,
     run_dialog_with_uploads,
@@ -1895,12 +1895,12 @@ async def send_log_to_yadreno_admin(callback: CallbackQuery, state: FSMContext):
         _show_yadreno_error,
     )
 
-    await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CHAT_TOPIC_ID)
-    status_message = await render_page(callback, "yaa_log_upload", context={"data": yadreno_page_data(YADRENO_ADMIN_CHAT_TOPIC_ID)}, execution=execution)
+    await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)
+    status_message = await render_page(callback, "yaa_log_upload", context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)}, execution=execution)
 
     progress = _YadrenoProgressRenderer(
         status_message or callback.message,
-        topic_id=YADRENO_ADMIN_CHAT_TOPIC_ID,
+        topic_id=YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
         execution=execution,
     )
     try:
@@ -1912,18 +1912,18 @@ async def send_log_to_yadreno_admin(callback: CallbackQuery, state: FSMContext):
                 "Найди ошибки, предупреждения, вероятные причины и предложи конкретные действия."
             ),
             [YadrenoAdminUpload(log_path, "bot.log", "text/plain")],
-            topic_id=YADRENO_ADMIN_CHAT_TOPIC_ID,
+            topic_id=YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
             progress_callback=progress.handle,
             destination=delivery_destination(execution),
         )
         await _deliver_final_response(
             progress.final_target,
             final,
-            YADRENO_ADMIN_CHAT_TOPIC_ID,
+            YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
             execution=execution,
         )
     except YadrenoAdminError as e:
-        await _show_yadreno_error(progress.final_target, e, callback.from_user.id, YADRENO_ADMIN_CHAT_TOPIC_ID, execution=execution)
+        await _show_yadreno_error(progress.final_target, e, callback.from_user.id, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, execution=execution)
 
 
 @router.callback_query(F.data == "admin_clear_logs_confirm")

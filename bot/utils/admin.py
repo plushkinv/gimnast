@@ -149,7 +149,7 @@ def can_manage_updates(user_id: int) -> bool:
 
 
 def can_use_yadreno_admin(user_id: int) -> bool:
-    """Allow both assistant lanes to every actor with admin-panel access."""
+    """Allow assistant access to every actor with admin-panel access."""
     return is_admin(user_id)
 
 

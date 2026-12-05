@@ -21,7 +21,7 @@ def permission_groups(groups):
 
 _CALLBACK_POLICIES = permission_groups((
     ({"permissions": ["core.admin.access", "core.customization.manage"]}, "admin_web_project admin_web_blank admin_web_enable admin_web_disable admin_bot_setup_telegram"),
-    (ADMIN, "admin_panel admin_author_support admin_yadreno admin_yadreno_customization admin_yadreno_build_status admin_yadreno_set_key admin_yadreno_new_chat admin_yadreno_cancel admin_yadreno_nudge"),
+    (ADMIN, "admin_panel admin_author_support admin_yadreno admin_yadreno_build_status admin_yadreno_set_key admin_yadreno_new_chat admin_yadreno_cancel admin_yadreno_nudge"),
     (MARKETING, "admin_marketing"),
     (SCENARIOS, "admin_scenarios"),
     (SETTINGS, "admin_bot_settings"),
@@ -69,7 +69,7 @@ _PERMISSION_CONDITIONS = frozenset({
     "can_view_forms", "can_view_workflows", "can_view_events", "can_view_jobs",
     "can_view_catalog", "can_view_orders", "can_view_payments", "can_view_access",
     "can_view_users", "can_view_resources", "can_open_scenarios", "can_open_marketing",
-    "can_open_settings", "can_manage_extensions", "can_use_yadreno_admin",
+    "can_open_settings", "can_manage_extensions",
     "can_customize", "can_view_system", "can_manage_system", "can_send_to_yadreno",
     "can_clear", "can_manage_user", "can_view_roles", "can_manage_catalog",
 })

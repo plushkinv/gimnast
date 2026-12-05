@@ -31,7 +31,7 @@ async def _show_admin_landing(
         else:
             await render_page(target, "system_access_denied", execution=execution, force_new=force_new)
         return
-    prepared = await prepare_page_render(target, page_key, execution=execution)
+    prepared = await prepare_page_render(target, page_key, context={"_admin_landing": True}, execution=execution)
     delivery = await deliver_page_prepare_outcome(
         target, prepared, execution=execution, force_new=force_new,
     )

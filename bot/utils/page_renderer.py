@@ -920,7 +920,12 @@ def _build_keyboard(
         for row_btns in append_buttons:
             builder.row(*row_btns)
 
-    return builder.as_markup()
+    keyboard = builder.as_markup()
+    if context.get('_admin_landing'):
+        from bot.utils.admin_navigation import pin_admin_navigation
+
+        return pin_admin_navigation(keyboard, context['locale'])
+    return keyboard
 
 
 def _normalize_runtime_visibility(raw_visibility: Optional[Dict[str, bool]]) -> tuple[Dict[str, bool], set[str]]:
@@ -1485,6 +1490,9 @@ async def _prepare_page_render(
             scope='access_policy',
             guard_result=PageGuardResult(False, page_key='guard_access_denied'),
         )
+    admin_landing = rendered_page_key == requested_page_key and (
+        rendered_page_key == 'admin_home' or (context or {}).get('_admin_landing') is True
+    )
     render_context = _build_render_context(
         target,
         rendered_page_key,
@@ -1593,6 +1601,14 @@ async def _prepare_page_render(
         render_context,
         effective_replacements,
     )
+
+    render_context.pop('_admin_landing', None)
+    if admin_landing:
+        from bot.services.authorization import actor_has_permission
+
+        if actor_has_permission(execution.actor_id, "core.admin.access"):
+            render_context['_admin_landing'] = True
+            render_context['locale'] = resolved_locale
 
     from bot.utils.action_dispatcher import apply_action_policy_previews
 

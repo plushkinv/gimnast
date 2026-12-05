@@ -9,6 +9,7 @@ import json
 from collections.abc import Mapping
 from typing import Any, Optional
 
+from bot.services.yadreno_admin_hub_contract import YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID
 from .connection import get_db
 
 
@@ -301,7 +302,7 @@ def set_yadreno_admin_tool_runtime(
     tool_call_id: str,
     tool: str,
     *,
-    topic_id: int = 0,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     pid: Optional[int] = None,
     started_at: Optional[str] = None,
 ) -> None:
@@ -338,7 +339,7 @@ def list_yadreno_admin_tool_runtime(
         try:
             payload = json.loads(row["value"])
             current_request_id = int(payload.get("request_id") or 0)
-            current_topic_id = int(payload.get("topic_id") or 0)
+            current_topic_id = int(payload.get("topic_id"))
         except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
             continue
         if request_id is not None and current_request_id != int(request_id):

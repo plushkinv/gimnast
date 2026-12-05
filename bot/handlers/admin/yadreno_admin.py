@@ -38,7 +38,6 @@ from bot.services.yadreno_admin_page_binding import (
 )
 from bot.services.yadreno_admin import (
     YADRENO_ADMIN_BROADCAST_TOPIC_ID,
-    YADRENO_ADMIN_CHAT_TOPIC_ID,
     YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     YADRENO_ADMIN_YAA_TOPIC_ID,
     YadrenoAdminError,
@@ -86,7 +85,6 @@ router = Router()
 
 YADRENO_ADMIN_FSM_TOPIC_KEY = "yadreno_topic_id"
 YADRENO_ADMIN_ALLOWED_TOPIC_IDS = frozenset({
-    YADRENO_ADMIN_CHAT_TOPIC_ID,
     YADRENO_ADMIN_BROADCAST_TOPIC_ID,
     YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
     YADRENO_ADMIN_YAA_TOPIC_ID,
@@ -167,7 +165,7 @@ async def _deliver_final_response(
 def _callback_topic_id(data: str | None, prefix: str) -> int:
     """Read the explicit lane from a current callback."""
     action, separator, topic = (data or "").partition(":")
-    if action != prefix or not separator or topic not in {"0", "1001", "1002", "1003", "1004"}:
+    if action != prefix or not separator or topic not in {"1001", "1002", "1003", "1004"}:
         raise ValueError("invalid assistant callback")
     return int(topic)
 
@@ -194,15 +192,15 @@ def _normalize_yadreno_topic_id(raw_topic_id: Any) -> int:
     try:
         topic_id = int(raw_topic_id)
     except (TypeError, ValueError):
-        return YADRENO_ADMIN_CHAT_TOPIC_ID
+        return YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID
     if topic_id in YADRENO_ADMIN_ALLOWED_TOPIC_IDS:
         return topic_id
-    return YADRENO_ADMIN_CHAT_TOPIC_ID
+    return YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID
 
 
 async def _activate_yadreno_chat_lane(
     state: FSMContext,
-    topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID,
+    topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID,
 ) -> int:
     """Transfers the administrator to the agent chat and remembers the active lane."""
     normalized_topic_id = _normalize_yadreno_topic_id(topic_id)
@@ -220,7 +218,7 @@ async def _current_yadreno_chat_topic_id(state: FSMContext) -> int:
 class _YadrenoProgressRenderer:
     """Edits intermediate Yadreno Admin events in the current chat."""
 
-    def __init__(self, anchor: Message, topic_id: int = YADRENO_ADMIN_CHAT_TOPIC_ID, *, execution: ExecutionContext):
+    def __init__(self, anchor: Message, topic_id: int = YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, *, execution: ExecutionContext):
         self.execution = execution
         self._anchor = anchor
         self._topic_id = topic_id
@@ -309,41 +307,30 @@ class _YadrenoProgressRenderer:
                 pass
 
 
-async def _show_yadreno_entry(target: Message | CallbackQuery, state: FSMContext) -> None:
-    """Shows the key setup screen or opens chat mode."""
-    execution = build_telegram_execution_context(target)
-    api_key = get_yadreno_admin_api_key()
-    message = target.message if isinstance(target, CallbackQuery) else target
-    if not api_key:
-        await state.clear()
-        await render_page(target, "yaa_no_key", context={"data": yadreno_page_data(0, controls="no_key")}, execution=execution)
-        return
-
-    await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CHAT_TOPIC_ID)
-    await render_page(target, "yaa_intro", context={"data": yadreno_page_data(YADRENO_ADMIN_CHAT_TOPIC_ID, controls="chat")}, execution=execution)
-
-
-async def _show_yadreno_customization_entry(
+async def _show_yadreno_entry(
     target: Message | CallbackQuery,
     state: FSMContext,
 ) -> None:
-    """Open the separate customization lane."""
+    """Open the assistant or request the installation key."""
     execution = build_telegram_execution_context(target)
     api_key = get_yadreno_admin_api_key()
-    message = target.message if isinstance(target, CallbackQuery) else target
     if not api_key:
         await state.clear()
-        await render_page(target, "yaa_no_key", context={"data": yadreno_page_data(0, controls="no_key")}, execution=execution)
+        await render_page(target, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution)
         return
 
     await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)
-    owner_can_toggle_core = can_assign_owner(target.from_user.id)
+    await render_page(target, "yaa_customization", context={"data": await _assistant_entry_data(target.from_user.id)}, execution=execution)
+
+
+async def _assistant_entry_data(actor_id: int, **fields: Any) -> dict:
+    owner_can_toggle_core = can_assign_owner(actor_id)
     core_changes_allowed = (
         await asyncio.to_thread(is_core_changes_allowed)
         if owner_can_toggle_core
         else False
     )
-    await render_page(target, "yaa_customization", context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, controls="customization", show_core_toggle=owner_can_toggle_core, core_changes_allowed=core_changes_allowed)}, execution=execution)
+    return yadreno_page_data(controls="customization", show_core_toggle=owner_can_toggle_core, core_changes_allowed=core_changes_allowed, **fields)
 
 
 @router.callback_query(F.data == "admin_yadreno")
@@ -354,16 +341,6 @@ async def show_yadreno_admin(callback: CallbackQuery, state: FSMContext):
         return
     await callback.answer()
     await _show_yadreno_entry(callback, state)
-
-
-@router.callback_query(F.data == "admin_yadreno_customization")
-async def show_yadreno_customization(callback: CallbackQuery, state: FSMContext):
-    """Open the separate customization section."""
-    if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
-        return
-    await callback.answer()
-    await _show_yadreno_customization_entry(callback, state)
 
 
 @router.callback_query(F.data == "admin_yadreno_build_status")
@@ -415,7 +392,7 @@ async def confirm_yadreno_core_permission(callback: CallbackQuery):
     await answer_page(callback, "yaa_core_enabled_notice")
 
 
-@router.callback_query(F.data.regexp(r"^admin_yadreno_new_chat:(?:0|100[1-4])$"))
+@router.callback_query(F.data.regexp(r"^admin_yadreno_new_chat:100[1-4]$"))
 async def start_yadreno_new_chat(callback: CallbackQuery, state: FSMContext):
     """Opens a new chat if the agent is not currently busy."""
     execution = build_telegram_execution_context(callback)
@@ -451,7 +428,7 @@ async def start_yadreno_new_chat(callback: CallbackQuery, state: FSMContext):
     await answer_page(callback, "yaa_new_chat_notice")
 
 
-@router.callback_query(F.data.regexp(r"^admin_yadreno_cancel:(?:0|100[1-4])$"))
+@router.callback_query(F.data.regexp(r"^admin_yadreno_cancel:100[1-4]$"))
 async def cancel_yadreno_dialog_button(callback: CallbackQuery):
     """Cancels an active agent request from a button."""
     execution = build_telegram_execution_context(callback)
@@ -504,7 +481,7 @@ async def cancel_yadreno_dialog_button(callback: CallbackQuery):
     await answer_page(callback, "yaa_cancel_sent_notice")
 
 
-@router.callback_query(F.data.regexp(r"^admin_yadreno_nudge:(?:0|100[1-4])$"))
+@router.callback_query(F.data.regexp(r"^admin_yadreno_nudge:100[1-4]$"))
 async def nudge_yadreno_dialog(callback: CallbackQuery):
     """Shows the latest snapshot via /latest without consuming polling."""
     execution = build_telegram_execution_context(callback)
@@ -608,7 +585,7 @@ async def start_yadreno_key_input(callback: CallbackQuery, state: FSMContext):
         yadreno_editing_message=callback.message,
         yadreno_editing_message_id=callback.message.message_id,
     )
-    await render_page(callback.message, "yaa_key_prompt", context={"data": yadreno_page_data(0, controls="key")}, execution=execution)
+    await render_page(callback.message, "yaa_key_prompt", context={"data": yadreno_page_data(controls="key")}, execution=execution)
     await callback.answer()
 
 
@@ -634,16 +611,16 @@ async def save_yadreno_key(message: Message, state: FSMContext):
         pass
 
     if api_key is None:
-        await render_page(editing_message or message, "yaa_key_invalid", context={"data": yadreno_page_data(0, controls="key")}, execution=execution, force_new=editing_message is None)
+        await render_page(editing_message or message, "yaa_key_invalid", context={"data": yadreno_page_data(controls="key")}, execution=execution, force_new=editing_message is None)
         return
 
     set_yadreno_admin_api_key(api_key)
     server_ip = await detect_public_server_ip(use_cache=False)
     set_yadreno_admin_server_ip(server_ip)
 
-    await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CHAT_TOPIC_ID)
+    await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)
     target = editing_message or message
-    await render_page(target, "yaa_key_saved", context={"data": yadreno_page_data(YADRENO_ADMIN_CHAT_TOPIC_ID, controls="chat", server_ip=server_ip)}, execution=execution, force_new=editing_message is None)
+    await render_page(target, "yaa_key_saved", context={"data": await _assistant_entry_data(message.from_user.id, server_ip=server_ip)}, execution=execution, force_new=editing_message is None)
 
 
 @router.message(Command("cancel"), AdminStates.yadreno_chat)
@@ -655,7 +632,7 @@ async def cancel_yadreno_dialog(message: Message, state: FSMContext):
     topic_id = await _current_yadreno_chat_topic_id(state)
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(0, controls="no_key")}, execution=execution, force_new=True)
+        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     try:
@@ -685,7 +662,7 @@ async def handle_yadreno_chat_message(message: Message, state: FSMContext):
     topic_id = await _current_yadreno_chat_topic_id(state)
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(0, controls="no_key")}, execution=execution, force_new=True)
+        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     text = _message_prompt_text(message, topic_id)
@@ -1370,12 +1347,12 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
     is_broadcast_surface = current_state == AdminStates.broadcast_menu.state
     task_html = _extract_yaa_task_html(message, command)
     if not (command.args or "").strip():
-        await render_page(message, "yaa_command_prompt", context={"data": yadreno_page_data(0, controls="none", broadcast_surface=is_broadcast_surface)}, execution=execution, force_new=True)
+        await render_page(message, "yaa_command_prompt", context={"data": yadreno_page_data(controls="none", broadcast_surface=is_broadcast_surface)}, execution=execution, force_new=True)
         return
 
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(0, controls="no_key")}, execution=execution, force_new=True)
+        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     if is_broadcast_surface:
@@ -1389,7 +1366,7 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
 
     page_context = get_page_context(message.from_user.id)
     if not page_context:
-        await render_page(message, "yaa_page_context_missing", context={"data": yadreno_page_data(0, controls="none")}, execution=execution, force_new=True)
+        await render_page(message, "yaa_page_context_missing", context={"data": yadreno_page_data(controls="none")}, execution=execution, force_new=True)
         return
 
     try:
@@ -1401,7 +1378,7 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
     try:
         backup_path = await asyncio.to_thread(create_bot_database_backup)
     except Exception as e:
-        await render_page(message, "yaa_backup_failed", context={"data": yadreno_page_data(0, controls="none", detail=str(e))}, execution=execution, force_new=True)
+        await render_page(message, "yaa_backup_failed", context={"data": yadreno_page_data(controls="none", detail=str(e))}, execution=execution, force_new=True)
         return
 
     before = _serialize_for_compare(_get_yaa_editable_state(
@@ -1488,7 +1465,7 @@ async def handle_yadreno_chat_attachment(message: Message, state: FSMContext):
             return
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(0, controls="no_key")}, execution=execution, force_new=True)
+        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     if message.media_group_id:
