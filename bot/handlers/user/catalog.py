@@ -77,7 +77,7 @@ async def show_catalog(
     await render_page(
         target,
         "catalog_groups",
-        context={"data": {"groups": [{**item, "name_short": " ".join(str(item["name"]).split())[:64]} for item in groups],
+        context={"data": {"groups": [{**item, "name_short": " ".join(str(item["name"]).split())[:62]} for item in groups],
                           **pagination_data(safe_page, total, CATALOG_PAGE_SIZE)}},
         force_new=force_new,
     )
@@ -114,7 +114,8 @@ async def show_catalog_group(
         await render_page(target, "catalog_unavailable", force_new=force_new)
         return
     for item in products:
-        label_space = 45 if item.get("sold_out") else 64
+        # Leave room for the stock icon and the availability text.
+        label_space = 42 if item.get("sold_out") else 61
         if item.get("price_currency"):
             price = format_price_minor(item["min_price_minor"], item["price_currency"])
             item["display_price"] = price
@@ -180,7 +181,7 @@ async def show_catalog_product(
             "product_id": int(product_id), "group_id": product["group_id"],
             "description": product.get("full_description") or product.get("short_description"),
             "offers": [
-                {**item, "name_short": " ".join(str(item["name"]).split())[:max(1, 61 - len(str(item["price"])))]}
+                {**item, "name_short": " ".join(str(item["name"]).split())[:max(1, 59 - len(str(item["price"])))]}
                 for item in offers
             ],
             **pagination_data(safe_page, total, CATALOG_PAGE_SIZE),

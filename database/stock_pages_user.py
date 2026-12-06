@@ -8,6 +8,7 @@ def build_pages(locale: str):
     """Database defaults for user pages and support presentation."""
 
     from typing import Any
+    from bot.services.payment_gateways.specs import INTERNATIONAL_PROVIDERS
 
 
     def _enum(path: str, labels: dict[str, str]) -> str:
@@ -19,7 +20,13 @@ def build_pages(locale: str):
     _QUOTA_LABELS = {"active": stock_text('stock.user.983ec1306814', locale), "exhausted": stock_text('stock.user.7e6c3f88730c', locale), "expired": stock_text('stock.user.951e38b7eb0a', locale), "revoked": stock_text('stock.user.b51855208240', locale)}
     _ORDER_PAYMENT_LABELS = {"not_required": stock_text('stock.user.32a16a51b5fc', locale), "pending": stock_text('stock.user.c677b1bcc115', locale), "confirmed": stock_text('stock.user.307f8ab3b4f0', locale), "canceled": stock_text('stock.user.01539dd0d48a', locale), "failed": stock_text('stock.user.44d4090ae9e4', locale)}
     _FULFILLMENT_LABELS = {"not_started": stock_text('stock.user.9c67e9156f0b', locale), "queued": stock_text('stock.user.f8ba02ed0672', locale), "running": stock_text('stock.user.bd280ebe5bda', locale), "awaiting_user": stock_text('stock.user.ce0bd9aa8721', locale), "awaiting_admin": stock_text('stock.user.31c0196b04fe', locale), "awaiting_external": stock_text('stock.user.377a17332e03', locale), "completed": stock_text('stock.user.5f9b6607de24', locale), "failed": stock_text('stock.user.44d4090ae9e4', locale), "canceled": stock_text('stock.user.8a097230170f', locale)}
-    _PROVIDER_LABELS = {"telegram_stars": "⭐ Telegram Stars", "crypto_pay": "💎 Crypto Pay", "telegram_payments": "💳 Telegram Payments", "yookassa": stock_text('stock.user.0dcb2f8a1113', locale), "wata": "🌊 WATA", "platega": "💸 Platega", "cardlink": "🔗 Cardlink", "balance": stock_text('stock.user.ee2d4e518a09', locale), "demo": stock_text('stock.user.cb536cac7c8b', locale)}
+    _PROVIDER_LABELS = {
+        "telegram_stars": "⭐ Telegram Stars", "crypto_pay": "💎 Crypto Pay",
+        "telegram_payments": "💳 Telegram Payments", "yookassa": stock_text("stock.user.0dcb2f8a1113", locale),
+        "wata": "🌊 WATA", "platega": "💸 Platega", "cardlink": "🔗 Cardlink", "ya_seller": "💎 Ya.Seller",
+        **{key: f"{icon} {name}" for key, (name, icon, _) in INTERNATIONAL_PROVIDERS.items()},
+        "balance": stock_text("stock.user.ee2d4e518a09", locale), "demo": stock_text("stock.user.cb536cac7c8b", locale),
+    }
     _PAYMENT_ERRORS = (
         stock_text('stock.user.978c1584cb7f', locale)
     )
@@ -138,7 +145,7 @@ def build_pages(locale: str):
             "text": stock_text('stock.user.6fc701f21db5', locale),
             "buttons": [
                 _button("mini_app", stock_text('stock.user.1e7886fba8a9', locale), "web_app", "/", 1),
-                _button("admin_panel", stock_text('stock.user.2b3144241602', locale), "callback", "admin_panel", 0,
+                _button("admin_panel", stock_text('stock.user.2b3144241602', locale), "callback", "admin_panel", 9999,
                         access_policy={"permissions": "core.admin.access"}),
             ],
         },
@@ -247,7 +254,7 @@ def build_pages(locale: str):
             "page_key": "catalog_groups",
             "text": stock_text('stock.user.f63afbd2f362', locale),
             "buttons": [
-                _button("catalog_groups", "{{item.name_short}}", "callback", "catalog_group:{{item.id}}:0", 0, repeat="groups"),
+                _button("catalog_groups", "📂 {{item.name_short}}", "callback", "catalog_group:{{item.id}}:0", 0, repeat="groups"),
                 _button("previous", stock_text('stock.user.0ea5d3b0ea95', locale), "callback", "catalog_groups_page:{{previous_page}}", 90, when="has_previous"),
                 _button("next", stock_text('stock.user.ba6fe5afcd17', locale), "callback", "catalog_groups_page:{{next_page}}", 90, 1, when="has_next"),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 100),
@@ -269,7 +276,7 @@ def build_pages(locale: str):
             "page_key": "catalog_product",
             "text": "<b>%product%</b>{{#description}}\n{{description}}{{/description}}",
             "buttons": [
-                _button("catalog_offers", "{{item.name_short}} · {{item.price}}", "callback", "catalog_offer:{{item.id}}", 0, repeat="offers"),
+                _button("catalog_offers", "🔖 {{item.name_short}} · {{item.price}}", "callback", "catalog_offer:{{item.id}}", 0, repeat="offers"),
                 _button("previous", stock_text('stock.user.0ea5d3b0ea95', locale), "callback", "catalog_product:{{product_id}}:{{previous_page}}", 90, when="has_previous"),
                 _button("next", stock_text('stock.user.ba6fe5afcd17', locale), "callback", "catalog_product:{{product_id}}:{{next_page}}", 90, 1, when="has_next"),
                 _button("catalog_root", stock_text('stock.user.b353adf597d3', locale), "callback", "catalog_group:{{group_id}}:0", 100),
@@ -378,9 +385,9 @@ def build_pages(locale: str):
             ),
             "buttons": [
                 _button("btn_payment_switch", stock_text('stock.user.fbf0c1785fc0', locale), "system", "", 0),
-                _button("providers", stock_text("shop.providers", locale), "callback", "admin_payment_providers", 0, when="error.no_methods",
+                _button("providers", stock_text("shop.providers", locale), "callback", "admin_payment_providers", 1, when="error.no_methods",
                         access_policy={"permissions": "core.payments.manage"}),
-                _button("btn_order_detail", stock_text('stock.user.2d568b0b1338', locale), "system", "", 1),
+                _button("btn_order_detail", stock_text('stock.user.2d568b0b1338', locale), "system", "", 2),
             ],
         },
         {
@@ -388,8 +395,8 @@ def build_pages(locale: str):
             "text": stock_text('stock.user.3bf24e3cd4df', locale),
             "buttons": [
                 _button("accesses_list", "🎟 {{item.scope_short}} · " + _enum("item.states", _ACCESS_LABELS), "callback", "access_detail:{{item.grant_id}}", 0, repeat="accesses"),
-                _button("previous", "⬅️", "callback", "accesses_page:{{previous_page}}", 90, when="has_previous"),
-                _button("next", "➡️", "callback", "accesses_page:{{next_page}}", 90, 1, when="has_next"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "callback", "accesses_page:{{previous_page}}", 90, when="has_previous"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "callback", "accesses_page:{{next_page}}", 90, 1, when="has_next"),
                 _button("quotas", stock_text('stock.user.10a1f039e5a2', locale), "internal", "cmd_quotas", 100),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],
@@ -425,8 +432,8 @@ def build_pages(locale: str):
             "text": stock_text('stock.user.24b1067e30a0', locale),
             "buttons": [
                 _button("quotas_list", "📊 {{item.feature_short}} · {{item.remaining}}/{{item.quota_limit}}", "callback", "quota_detail:{{item.quota_id}}", 0, repeat="quotas"),
-                _button("previous", "⬅️", "callback", "quotas_page:{{previous_page}}", 90, when="has_previous"),
-                _button("next", "➡️", "callback", "quotas_page:{{next_page}}", 90, 1, when="has_next"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "callback", "quotas_page:{{previous_page}}", 90, when="has_previous"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "callback", "quotas_page:{{next_page}}", 90, 1, when="has_next"),
                 _button("accesses", stock_text('stock.user.d22a5debb8b4', locale), "internal", "cmd_accesses", 100),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],
@@ -481,8 +488,8 @@ def build_pages(locale: str):
             "text": stock_text('stock.user.d46153d5fa2d', locale),
             "buttons": [
                 _button("orders_list", "📦 {{item.public_order_id}} · " + _enum("item.payment_states", _ORDER_PAYMENT_LABELS), "callback", "order_detail:{{item.public_order_id}}", 0, repeat="orders"),
-                _button("previous", "⬅️", "callback", "orders_page:{{previous_page}}", 90, when="has_previous"),
-                _button("next", "➡️", "callback", "orders_page:{{next_page}}", 90, 1, when="has_next"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "callback", "orders_page:{{previous_page}}", 90, when="has_previous"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "callback", "orders_page:{{next_page}}", 90, 1, when="has_next"),
                 _button("catalog", stock_text('stock.user.b353adf597d3', locale), "internal", "cmd_catalog", 100),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],

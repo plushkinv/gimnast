@@ -195,7 +195,8 @@ async def provider_visibility(callback: CallbackQuery):
     items = []
     for provider in PROVIDER_FIELDS:
         visible = provider_admin_visible(provider, locale)
-        items.append({"id": provider, "next": int(not visible), "label": ("✅ " if visible else "▫️ ") + stock_provider_configuration(provider)["title"]})
+        items.append({"id": provider, "next": int(not visible), "visible": visible,
+                      "label": stock_provider_configuration(provider)["title"]})
     await render_page(callback, "admin_pay_visibility", context={"data": {"items": items}})
     await callback.answer()
 

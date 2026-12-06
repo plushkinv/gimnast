@@ -306,7 +306,7 @@ async def admin_order_history(callback: CallbackQuery) -> None:
             label, callback_data = str(row["scope_key"]), f"admin_access_grant:{row['id']}"
         else:
             label, callback_data = str(row["event_type"]), f"admin_event:{row['event_origin']}:{row['event_ref']}"
-        items.append({"label": label[:64], "callback": callback_data})
+        items.append({"label": label[:61], "callback": callback_data})
     await render_page(callback, "admin_order_history", context={"data": {
         "order_id": order_id, "section": section, "kind": {section: True}, "items": items, **_pagination(page, total),
     }}, execution=execution)

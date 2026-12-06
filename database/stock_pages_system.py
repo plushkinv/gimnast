@@ -49,11 +49,11 @@ def build_pages(locale: str):
             "page_key": "admin_bot_templates",
             "text": stock_text('stock.system.2d1e17498c02', locale),
             "buttons": [
-                _button("template", "{{item.title}}", "admin_bot_template:{{item.id}}", 0, repeat="items"),
+                _button("template", "🧩 {{item.title}}", "admin_bot_template:{{item.id}}", 0, repeat="items"),
                 _button("telegram_only", stock_text('stock.system.1c91893bd190', locale), "admin_bot_setup_telegram", 2, when="initial",
                         access_policy={"permissions": ["core.admin.access", "core.customization.manage"]}),
-                _button("previous", "⬅️", "admin_bot_templates:{{previous}}", 1, when="has_previous"),
-                _button("next", "➡️", "admin_bot_templates:{{next}}", 1, 1, when="has_next"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "admin_bot_templates:{{previous}}", 1, when="has_previous"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "admin_bot_templates:{{next}}", 1, 1, when="has_next"),
                 _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_bot_settings", 3),
             ],
         },
@@ -204,8 +204,8 @@ def build_pages(locale: str):
             "text": stock_text('stock.system.6e399ba5fb37', locale),
             "buttons": [
                 _button("pages", "📝 {{item.key}}", "edit_page:{{data.nonce}}:{{item.index}}", 0, repeat="pages"),
-                _button("previous", "⬅️", "admin_edit_texts:{{previous_page}}", 100, when="previous_page"),
-                _button("next", "➡️", "admin_edit_texts:{{next_page}}", 100, 1, when="next_page"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "admin_edit_texts:{{previous_page}}", 100, when="previous_page"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "admin_edit_texts:{{next_page}}", 100, 1, when="next_page"),
                 _button("news", stock_text('stock.system.6470849391cf', locale), "edit_link:news", 101),
                 _button("support", stock_text('stock.system.2816e8a9f807', locale), "edit_link:support", 102),
                 _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_bot_settings", 103),
@@ -237,7 +237,7 @@ def build_pages(locale: str):
         {"page_key": "system_backup_document", "text": stock_text("stock.system.99d40c6e3f1d", locale), "buttons": [
             _button("restore", stock_text("backup.restore", locale), "admin_backup_preview", 0)]},
         {"page_key": "admin_backups", "text": stock_text("backup.menu", locale), "buttons": [
-            _button("create", stock_text("backup.create", locale), "admin_backup_create", 0),
+            _button("create", stock_text("backup.create", locale), "admin_backup_create", 0, color="primary"),
             _button("back", stock_text("stock.system.0ea5d3b0ea95", locale), "admin_bot_settings", 1)]},
         {"page_key": "admin_backup_preview", "text": stock_text("backup.preview", locale), "buttons": [
             _button("confirm", stock_text("backup.confirm", locale), "admin_backup_confirm:{{nonce}}", 0, color="danger"),
@@ -353,10 +353,10 @@ def build_pages(locale: str):
                 stock_text('stock.system.0dd42dd7753b', locale)
             ),
             "buttons": [
-                _button("items", "{{item.short_title}}", "{{item.callback}}", 0, repeat="items"),
+                _button("items", "📄 {{item.short_title}}", "{{item.callback}}", 0, repeat="items"),
                 _button("filters", stock_text('stock.system.167d62a9913c', locale), "admin_ext_collection:{{item.token}}", 100, repeat="filter_actions"),
-                _button("previous", "⬅️", "admin_ext_collection:{{previous_token}}", 200, when="previous_token"),
-                _button("next", "➡️", "admin_ext_collection:{{next_token}}", 200, 1, when="next_token"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "admin_ext_collection:{{previous_token}}", 200, when="previous_token"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "admin_ext_collection:{{next_token}}", 200, 1, when="next_token"),
                 _button("search", stock_text('stock.system.d77e11e93cc8', locale), "admin_ext_collection_search:{{search_token}}", 201, when="search_token"),
                 _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_ext_section:{{back_token}}", 202),
             ],
@@ -433,14 +433,14 @@ def build_pages(locale: str):
             "text": stock_text('stock.system.9ef5a8879754', locale),
             "buttons": [
                 _button("templates", stock_text('stock.system.2bdcdd490303', locale), "admin_bot_templates", 0),
-                _button("logs", stock_text('stock.system.548e401fbb3a', locale), "admin_logs_menu", 0, 1),
-                _button("backups", stock_text('stock.system.admin_backups', locale), "admin_backups", 1),
-                _button("updates", stock_text('stock.system.fef2157b22b2', locale), "admin_update_bot", 1, 1),
-                _button("web_project", stock_text('stock.system.0eaa2723b859', locale), "admin_web_project", 2),
-                _button("extensions", stock_text('stock.system.9b315505d90f', locale), "admin_extensions_diagnostics", 2, 1),
-                _button("stop", stock_text('stock.system.d96d102dad99', locale), "admin_stop_bot", 3),
-                _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_panel", 4),
-                _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 4, 1),
+                _button("extensions", stock_text('stock.system.9b315505d90f', locale), "admin_extensions_diagnostics", 0, 1),
+                _button("web_project", stock_text('stock.system.0eaa2723b859', locale), "admin_web_project", 1),
+                _button("backups", stock_text('stock.system.admin_backups', locale), "admin_backups", 2),
+                _button("logs", stock_text('stock.system.548e401fbb3a', locale), "admin_logs_menu", 3),
+                _button("updates", stock_text('stock.system.fef2157b22b2', locale), "admin_update_bot", 3, 1),
+                _button("stop", stock_text('stock.system.d96d102dad99', locale), "admin_stop_bot", 4),
+                _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_panel", 5),
+                _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 5, 1),
             ],
         },
         {
@@ -499,9 +499,9 @@ def build_pages(locale: str):
             ),
             "buttons": [
                 {**_button("cards", stock_text('stock.system.79e4fde008dd', locale), "https://yoomoney.ru/fundraise/1GJ73GGRJBC.260318", 0), "action_type": "url"},
-                {**_button("usdt", "💰 USDT", "{{seller_url}}", 0, 1), "action_type": "url"},
-                _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_panel", 1),
-                _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 1, 1),
+                {**_button("usdt", "💰 USDT", "{{seller_url}}", 1), "action_type": "url"},
+                _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_panel", 2),
+                _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 2, 1),
             ],
         },
         {
@@ -510,7 +510,7 @@ def build_pages(locale: str):
                 stock_text('stock.system.af60105381b0', locale)
             ),
             "buttons": [
-                _button("resources", "{{#item.is_topic}}#{{/item.is_topic}}{{^item.is_topic}}💬{{/item.is_topic}} {{item.short_title}}", "admin_resource_view:{{item.resource_id}}", 0, repeat="resources"),
+                _button("resources", "{{#item.is_topic}}🧵{{/item.is_topic}}{{^item.is_topic}}💬{{/item.is_topic}} {{item.short_title}}", "admin_resource_view:{{item.resource_id}}", 0, repeat="resources"),
                 _button("add", stock_text('stock.system.85d066a69b38', locale), "admin_resource_add", 100, when="can_manage"),
                 _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_panel", 101),
                 _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 101, 1),
@@ -520,7 +520,7 @@ def build_pages(locale: str):
             "page_key": "admin_user_resources",
             "text": stock_text('stock.system.da57ff3b5935', locale),
             "buttons": [
-                _button("resources", "{{#item.is_topic}}#{{/item.is_topic}}{{^item.is_topic}}💬{{/item.is_topic}} {{item.short_title}}", "admin_resource_view:{{item.resource_id}}", 0, repeat="resources"),
+                _button("resources", "{{#item.is_topic}}🧵{{/item.is_topic}}{{^item.is_topic}}💬{{/item.is_topic}} {{item.short_title}}", "admin_resource_view:{{item.resource_id}}", 0, repeat="resources"),
                 _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_account_view:{{owner_user_id}}", 100),
                 _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 100, 1),
             ],
@@ -566,8 +566,8 @@ def build_pages(locale: str):
             ),
             "buttons": [
                 _button("users", "{{#item.is_banned}}🚫{{/item.is_banned}}{{^item.is_banned}}{{#item.is_bot_blocked}}📵{{/item.is_bot_blocked}}{{^item.is_bot_blocked}}👤{{/item.is_bot_blocked}}{{/item.is_banned}} {{#item.username}}@{{item.short_username}}{{/item.username}}{{^item.username}}{{#item.name}}{{item.short_name}}{{/item.name}}{{^item.name}}{{item.user_id}}{{/item.name}}{{/item.username}}", "admin_account_view:{{item.user_id}}", 0, repeat="users"),
-                _button("previous", "⬅️", "admin_users_filter:{{filter_key}}:{{previous_page}}", 100, when="previous_page"),
-                _button("next", "➡️", "admin_users_filter:{{filter_key}}:{{next_page}}", 100, 1, when="next_page"),
+                _button("previous", stock_text("runtime.navigation.previous_page", locale), "admin_users_filter:{{filter_key}}:{{previous_page}}", 100, when="previous_page"),
+                _button("next", stock_text("runtime.navigation.next_page", locale), "admin_users_filter:{{filter_key}}:{{next_page}}", 100, 1, when="next_page"),
                 _button("back", stock_text('stock.system.0ea5d3b0ea95', locale), "admin_users", 101),
                 _button("home", stock_text('stock.system.9113e1f07642', locale), "start", 101, 1),
             ],

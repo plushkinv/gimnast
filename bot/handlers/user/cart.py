@@ -22,7 +22,7 @@ def _cart_line(item):
     variant = offer.name if offer and offer.name != product else ""
     label = " · ".join(filter(None, (product, variant)))
     available = bool(offer and (not offer.stock_enabled or (offer.available_quantity or 0) >= item.quantity))
-    return {"id": item.id, "product": product, "variant": variant, "label": " ".join(label.split())[:55],
+    return {"id": item.id, "product": product, "variant": variant, "label": " ".join(label.split())[:50],
             "quantity": item.quantity, "available": available,
             "amount": format_minor(offer.price_minor * item.quantity, offer.currency) if offer else ""}
 

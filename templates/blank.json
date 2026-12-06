@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "blank",
-  "version": "2",
+  "version": "3",
   "web": {
     "builtin": "blank"
   },
@@ -32,33 +32,7 @@
         },
         "image_custom": "",
         "media_type_custom": null,
-        "buttons_custom": [
-          {
-            "id": "admin_panel",
-            "label": {
-              "$text": "template.2b3144241602"
-            },
-            "action_type": "callback",
-            "action_value": "admin_panel",
-            "row": 0,
-            "col": 0,
-            "is_hidden": false,
-            "access_policy": {
-              "permissions": "core.admin.access"
-            }
-          },
-          {
-            "id": "mini_app",
-            "label": {
-              "$text": "template.1e7886fba8a9"
-            },
-            "action_type": "web_app",
-            "action_value": "/",
-            "row": 1,
-            "col": 0,
-            "is_hidden": false
-          }
-        ]
+        "buttons_custom": []
       }
     },
     {

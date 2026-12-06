@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "commerce",
-  "version": "3",
+  "version": "4",
   "web": {
     "builtin": "commerce"
   },
@@ -82,20 +82,6 @@
             "row": 2,
             "col": 0,
             "is_hidden": false
-          },
-          {
-            "id": "admin_panel",
-            "label": {
-              "$text": "template.853e07f23a0e"
-            },
-            "action_type": "callback",
-            "action_value": "admin_panel",
-            "row": 3,
-            "col": 0,
-            "is_hidden": false,
-            "access_policy": {
-              "permissions": "core.admin.access"
-            }
           }
         ]
       }
@@ -108,7 +94,7 @@
           {
             "id": "catalog",
             "label": {
-              "$text": "template.admin_catalog"
+              "$text": "template.d0ef3540b088"
             },
             "action_type": "callback",
             "action_value": "admin_catalog",

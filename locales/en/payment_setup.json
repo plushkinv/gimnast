@@ -1,10 +1,10 @@
 {
-  "enabled": "Enable payments",
-  "disable": "Disable payments",
-  "visible": "Provider visibility",
-  "rates": "Exchange rates",
+  "enabled": "🟢 Enable payments",
+  "disable": "⏸️ Disable payments",
+  "visible": "👁️ Provider visibility",
+  "rates": "💱 Exchange rates",
   "back": "⬅️ Back",
-  "cancel": "Cancel",
+  "cancel": "❌ Cancel",
   "receipt": "YooKassa receipt",
   "method": "Payment method",
   "token": "JWT token",
@@ -64,5 +64,6 @@
   "choice.redirect": "Choose at YooKassa",
   "choice.sbp": "SBP",
   "choice.live": "Live",
-  "choice.sandbox": "Sandbox"
+  "choice.sandbox": "Sandbox",
+  "visibility_button": "{{#item.visible}}👁️ {{item.label}} · visible{{/item.visible}}{{^item.visible}}🙈 {{item.label}} · hidden{{/item.visible}}"
 }

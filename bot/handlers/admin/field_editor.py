@@ -126,9 +126,9 @@ async def _show(target, state, draft, *, error=""):
             caption = str(key + 1) if isinstance(key, int) else _label(key, locale)
             add(f"{caption} · {_value(value, locale)}", "field", key)
         if offset:
-            add("⬅️", "offset", offset - _PAGE_SIZE)
+            add(ui_text("runtime.navigation.previous_page", locale=locale), "offset", offset - _PAGE_SIZE)
         if offset + _PAGE_SIZE < len(fields):
-            add("➡️", "offset", offset + _PAGE_SIZE)
+            add(ui_text("runtime.navigation.next_page", locale=locale), "offset", offset + _PAGE_SIZE)
         if isinstance(node, list):
             add(_label("add", locale), "add")
         elif path and group not in {"filters", "levels", "options"}:
@@ -146,7 +146,9 @@ async def _show(target, state, draft, *, error=""):
     hint = (_label("enter_key" if current[1] == "key" else "enter_" + current[1], locale) if current
             else _label("select_field", locale))
     await render_page(target, EDITOR_PAGES[form], context={"data": {"title": title, "hint": hint, "error": error,
-        "items": [{"label": label, "callback": f"editv:{nonce}:{idx}"} for idx, (label, _, _) in enumerate(controls)]}},
+        "items": [{"label": label, "callback": f"editv:{nonce}:{idx}",
+                   "is_field": action == "field", "is_choice": action in {"value", "type"}}
+                  for idx, (label, action, _) in enumerate(controls)]}},
         execution=execution, force_new=isinstance(target, Message))
 
 
