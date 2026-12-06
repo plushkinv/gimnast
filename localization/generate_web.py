@@ -16,14 +16,14 @@ def generate():
     for language in ('ru', 'en'):
         for family, folders in (
             ('shell', ['src/locales']),
-            ('app', ['src/app-locales', 'scaffold/locales', 'commerce/locales', 'application/locales']),
+            ('app', ['src/app-locales', 'scaffold/locales', 'commerce/locales']),
         ):
             content = (ROOT/'locales'/language/('web_'+family+'.json')).read_text(encoding='utf-8')
             for folder in folders:
                 target = ROOT/'web'/folder/(language+'.json')
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(content, encoding='utf-8', newline='\n')
-    for template in ('scaffold', 'commerce', 'application'):
+    for template in ('scaffold', 'commerce'):
         (ROOT/'web'/template/'i18n.ts').write_text(PROJECT_HELPER, encoding='utf-8', newline='\n')
     (ROOT/'web/src/project-i18n.ts').write_text(PROJECT_HELPER.replace("'@gimnast/sdk'", "'./localization'").replace('./locales/', './app-locales/'), encoding='utf-8', newline='\n')
 

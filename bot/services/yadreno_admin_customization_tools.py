@@ -58,6 +58,7 @@ CUSTOM_SETTING_KEYS = (
     "admin_landing_pages",
     "custom_extensions_enabled",
     "catalog_enabled",
+    "catalog_manual_fulfillment",
     "commerce_price_calculator",
     "stock_reservation_seconds",
     "base_currency",
@@ -1036,6 +1037,7 @@ def _normalize_setting_value(key: str, value: Any) -> str:
     if key in {
         "custom_extensions_enabled",
         "catalog_enabled",
+        "catalog_manual_fulfillment",
         "update_notifications_enabled",
     }:
         if not isinstance(value, bool):
@@ -1120,10 +1122,22 @@ def _apply_setting(args: dict[str, Any], *, execution: ExecutionContext) -> str:
         item = BusinessAPI(execution).update_stock_policy(reservation_seconds=args["value"], expected_seconds=args.get("expected_seconds"))
         return _changed("setting.set", backup_path, item.model_dump())
     normalized = _normalize_setting_value(key, args.get("value"))
+    if key == "catalog_manual_fulfillment":
+        from bot.services.authorization import require_permission
+        require_permission(execution.require_actor(), "core.catalog.manage")
     before = get_setting(key)
+    enable_manual = key == "catalog_manual_fulfillment" and normalized == "1"
     if before == normalized:
-        return _unchanged("setting.set", {"key": key, "value": before})
+        if not enable_manual:
+            return _unchanged("setting.set", {"key": key, "value": before})
+        from bot.services.fulfillment_templates import shop_manual_workflow
+        workflow = shop_manual_workflow(require_owned=True)
+        if workflow and workflow["status"] == "active" and workflow["active_revision_id"]:
+            return _unchanged("setting.set", {"key": key, "value": before})
     backup_path = create_bot_database_backup()
+    if enable_manual:
+        from bot.services.fulfillment_templates import ensure_shop_manual_workflow
+        ensure_shop_manual_workflow(execution=execution)
     set_setting(key, normalized)
     return _changed("setting.set", backup_path, {"key": key, "value": get_setting(key)})
 

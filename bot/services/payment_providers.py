@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 import aiohttp
 
+from bot.services.payment_gateways.specs import INTERNATIONAL_PROVIDERS, PROVIDER_FIELD_CHOICES, MYFATOORAH_CURRENCIES, PROVIDER_FIELDS
 from bot.services.money import MAX_MONEY_MINOR, currency_exponent, normalize_currency
 from bot.utils.http_body import read_limited_body
 from database.requests import get_setting, get_user_balance_record, set_settings
@@ -46,12 +47,14 @@ STOCK_PAYMENT_PROVIDER_IDS = (
     "wata",
     "platega",
     "cardlink",
+    "ya_seller",
+    *INTERNATIONAL_PROVIDERS,
     "balance",
     "demo",
 )
 _PROVIDER_ID_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,127}$")
 _SAFE_URL_SCHEMES = frozenset({"https", "tg"})
-_SECRET_FIELDS = frozenset({"api_token", "provider_token", "secret", "secret_key", "token"})
+_SECRET_FIELDS = frozenset({"api_token", "provider_token", "secret", "secret_key", "token", "api_key", "password", "client_secret", "server_key", "signing_key"})
 
 
 class PaymentProviderError(RuntimeError):
@@ -98,12 +101,17 @@ def _stock_titles():
         "yookassa": (ui_text('runtime.6354bcbcbc98'), ui_text('runtime.0dcb2f8a1113'), "link"),
         "wata": ("WATA", "🌊 WATA", "link"),
         "platega": ("Platega", "💸 Platega", "link"),
+        **{pid: (title, f"{icon} {title}", "link") for pid, (title, icon, _) in INTERNATIONAL_PROVIDERS.items()},
+        "ya_seller": ("Ya.Seller", "💎 Ya.Seller", "link"),
         "cardlink": ("Cardlink", "🔗 Cardlink", "link"),
         "balance": (ui_text('runtime.45e15293bfbc'), ui_text('runtime.ee2d4e518a09'), "internal"),
         "demo": (ui_text('runtime.8431201c8e2f'), ui_text('runtime.cb536cac7c8b'), "demo"),
     }
 
 _STOCK_CURRENCIES = {
+    **{pid: frozenset({"USD"}) for pid in INTERNATIONAL_PROVIDERS},
+    "myfatoorah": frozenset(MYFATOORAH_CURRENCIES.values()),
+    "ya_seller": frozenset({"USDT"}),
     "telegram_stars": frozenset({"XTR"}),
     "crypto_pay": frozenset({"RUB", "USD", "EUR"}),
     "telegram_payments": frozenset({"*"}),
@@ -123,6 +131,8 @@ _STOCK_PURPOSES = {
     for provider_id in STOCK_PAYMENT_PROVIDER_IDS
 }
 _AUTO_CHECK_SECONDS = {
+    **dict.fromkeys(INTERNATIONAL_PROVIDERS, 120),
+    "ya_seller": None,
     "telegram_stars": None,
     "telegram_payments": None,
     "balance": None,
@@ -141,17 +151,7 @@ _STOCK_MINIMUM_MINOR = {
 }
 
 
-_PROVIDER_CONFIG_FIELDS = {
-    "telegram_stars": frozenset({"enabled"}),
-    "crypto_pay": frozenset({"enabled", "api_token"}),
-    "telegram_payments": frozenset({"enabled", "provider_token"}),
-    "yookassa": frozenset({"enabled", "shop_id", "secret_key"}),
-    "wata": frozenset({"enabled", "token"}),
-    "platega": frozenset({"enabled", "merchant_id", "secret"}),
-    "cardlink": frozenset({"enabled", "shop_id", "api_token"}),
-    "balance": frozenset({"enabled"}),
-    "demo": frozenset({"enabled"}),
-}
+_PROVIDER_CONFIG_FIELDS = {pid: frozenset(("enabled", *fields)) for pid, fields in PROVIDER_FIELDS.items()}
 
 
 def normalize_provider_id(value: object) -> str:
@@ -172,15 +172,36 @@ def _config(provider_id: str, field: str, default: str = "") -> str:
 def _configured(provider_id: str) -> bool:
     if _config(provider_id, "enabled", "0") != "1":
         return False
-    required = {
-        "crypto_pay": ("api_token",),
-        "telegram_payments": ("provider_token",),
-        "yookassa": ("shop_id", "secret_key"),
-        "wata": ("token",),
-        "platega": ("merchant_id", "secret"),
-        "cardlink": ("shop_id", "api_token"),
-    }.get(provider_id, ())
-    return all(_config(provider_id, field) for field in required)
+    return all(_config(provider_id, field) for field in _required_fields(provider_id))
+
+
+def _required_fields(provider_id):
+    return _PROVIDER_CONFIG_FIELDS[provider_id] - {"enabled", "currency", "receipt", "method", "environment"}
+
+
+def provider_admin_visible(provider_id, language):
+    if provider_id in INTERNATIONAL_PROVIDERS:
+        default = language != "ru"
+    elif provider_id == "yookassa":
+        default = language == "ru"
+    else:
+        default = provider_id != "ya_seller"
+    return _config(provider_id, "visible", str(int(default))) == "1"
+
+
+def provider_field_choices(provider_id, field):
+    if (provider_id, field) == ("yookassa", "method"):
+        return ("redirect", "sbp")
+    if (provider_id, field) == ("telegram_payments", "currency"):
+        return ("RUB", "USD")
+    if field == "receipt":
+        return ("1", "0")
+    return PROVIDER_FIELD_CHOICES.get((provider_id, field), ())
+
+
+def hosted_settings(provider_id):
+    return {field: _config(provider_id, field, "live" if field == "environment" else "")
+            for field in INTERNATIONAL_PROVIDERS[provider_id][2]}
 
 
 class ProviderConfigurationReviewRequired(ValueError):
@@ -206,7 +227,7 @@ def configure_stock_payment_provider(
         raise ValueError(f"unsupported provider configuration fields: {sorted(unknown)}")
     values: dict[str, str] = {}
     for field, raw in patch.items():
-        if field == "enabled":
+        if field in {"enabled", "receipt"}:
             if not isinstance(raw, bool):
                 raise ValueError("enabled must be bool")
             values[_setting_key(normalized, field)] = "1" if raw else "0"
@@ -216,13 +237,27 @@ def configure_stock_payment_provider(
         text = raw.strip()
         if len(text) > 512 or "\n" in text or "\r" in text:
             raise ValueError(f"{field} is invalid or too long")
+        choices = provider_field_choices(normalized, field)
+        if choices and text not in choices:
+            raise ValueError("unsupported provider setting choice")
+        if field == "currency":
+            text = normalize_currency(text)
+            if text == "XTR":
+                raise ValueError("card invoices require a fiat currency")
+        if field == "item_id" and not re.fullmatch(r"[a-zA-Z0-9]{1,16}", text):
+            raise ValueError("invalid seller item")
+        if field == "profile_id" and not re.fullmatch(r"[1-9][0-9]{0,15}", text):
+            raise ValueError("invalid profile id")
+        if field == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+", text):
+            raise ValueError("invalid email")
         values[_setting_key(normalized, field)] = text
+        if normalized == "myfatoorah" and field == "region" and "currency" not in patch:
+            values[_setting_key(normalized, "currency")] = MYFATOORAH_CURRENCIES[text]
     current = {_setting_key(normalized, field): get_setting(_setting_key(normalized, field)) for field in _PROVIDER_CONFIG_FIELDS[normalized]}
     if patch.get("enabled") is True:
         complete = {
             field: values.get(_setting_key(normalized, field), current[_setting_key(normalized, field)])
-            for field in _PROVIDER_CONFIG_FIELDS[normalized]
-            if field != "enabled"
+            for field in _required_fields(normalized)
         }
         if any(not value for value in complete.values()):
             raise ValueError("provider credentials must be configured before enabling")
@@ -237,7 +272,7 @@ def configure_stock_payment_provider(
                     {"actor": execution.actor_id, "provider": normalized, "current": current, "patch": values},
                     sort_keys=True, separators=(",", ":"),
                 ).encode()).hexdigest()
-                identity_field = {"yookassa": "shop_id", "cardlink": "shop_id", "platega": "merchant_id"}.get(normalized)
+                identity_field = {"yookassa": "shop_id", "cardlink": "shop_id", "platega": "merchant_id", "paypal": "client_id", "paytabs": "profile_id", "ya_seller": "item_id"}.get(normalized)
                 removed = any(not value for key, value in values.items() if key != _setting_key(normalized, "enabled"))
                 account_changed = identity_field is not None and _setting_key(normalized, identity_field) in values and values[_setting_key(normalized, identity_field)] != current[_setting_key(normalized, identity_field)]
                 if confirmation is None or not hmac.compare_digest(str(confirmation), token):
@@ -259,8 +294,8 @@ def stock_provider_configuration(provider_id: object) -> dict[str, Any]:
         raise ValueError("unknown stock payment provider")
     fields: dict[str, Any] = {}
     for field in sorted(_PROVIDER_CONFIG_FIELDS[normalized]):
-        raw = _config(normalized, field, "0" if field == "enabled" else "")
-        if field == "enabled":
+        raw = _config(normalized, field, {"enabled": "0", "currency": "RUB" if normalized == "telegram_payments" else "", "receipt": "1", "method": "redirect", "environment": "live"}.get(field, ""))
+        if field in {"enabled", "receipt"}:
             fields[field] = raw == "1"
         elif field in _SECRET_FIELDS:
             fields[field] = {"configured": bool(raw), "masked": "••••" if raw else ""}
@@ -349,6 +384,49 @@ def provider_supports(
     )
 
 
+def conversion_rate(base, target):
+    base, target = normalize_currency(base), normalize_currency(target)
+    return get_setting(f"payment_rate.{base}.{target}", "") if base != target else "1"
+
+
+def set_conversion_rate(base, target, value, *, execution):
+    from bot.services.authorization import actor_is_owner
+    if not actor_is_owner(execution.require_actor()):
+        raise PermissionError("changing conversion rates requires the owner role")
+    require_permission(execution.actor_id, "core.payments.manage")
+    base, target = normalize_currency(base), normalize_currency(target)
+    raw = str(value).strip().replace(",", ".")
+    if base == target or not re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,12})?", raw) or Decimal(raw) <= 0:
+        raise ValueError("invalid conversion rate")
+    set_settings({f"payment_rate.{base}.{target}": raw})
+
+
+def payment_quote(provider, amount_minor, currency):
+    from fractions import Fraction
+    from bot.services.money import validate_minor
+
+    base = normalize_currency(currency)
+    target = base
+    if provider.source == "core":
+        if provider.provider_id == "telegram_payments":
+            target = _config(provider.provider_id, "currency", "RUB")
+        elif provider.provider_id == "myfatoorah":
+            target = _config(provider.provider_id, "currency") or MYFATOORAH_CURRENCIES.get(_config(provider.provider_id, "region"), "")
+        elif len(provider.currencies) == 1 and "*" not in provider.currencies:
+            target = next(iter(provider.currencies))
+    if not target or (target != base and provider.source != "core"):
+        raise ValueError("incompatible currency")
+    rate = Fraction(conversion_rate(base, target) or "0")
+    if rate <= 0:
+        raise ValueError("no conversion rate")
+    units = amount_minor * rate * 10**currency_exponent(target) / 10**currency_exponent(base)
+    charge = (2 * units.numerator + units.denominator) // (2 * units.denominator)
+    validate_minor(charge, allow_zero=False)
+    return charge, target, {"schema_version": 1, "kind": "identity" if base == target else "fixed",
+                            "base_currency": base, "charge_currency": target,
+                            "numerator": rate.numerator, "denominator": rate.denominator}
+
+
 def provider_is_available(
     provider: PaymentProviderDefinition,
     *,
@@ -359,12 +437,16 @@ def provider_is_available(
 ) -> bool:
     if get_setting("payments_enabled", "1") != "1":
         return False
-    if not provider_supports(provider, purpose=purpose, currency=currency):
+    try:
+        charge, target, _ = payment_quote(provider, amount_minor, currency)
+    except (ValueError, ArithmeticError):
+        return False
+    if not provider_supports(provider, purpose=purpose, currency=target):
         return False
     if provider.source == "core" and not _configured(provider.provider_id):
         return False
     minimum = _STOCK_MINIMUM_MINOR.get(provider.provider_id, 1)
-    if int(amount_minor) < minimum:
+    if charge < minimum:
         return False
     if provider.provider_id == "balance":
         return get_user_balance_record(int(user_id), normalize_currency(currency)) >= int(amount_minor)
@@ -392,7 +474,7 @@ def available_payment_providers(
 
 
 def provider_snapshot(provider: PaymentProviderDefinition) -> dict[str, Any]:
-    return {
+    snapshot = {
         "schema_version": 1,
         "provider_id": provider.provider_id,
         "title": provider.title,
@@ -403,6 +485,9 @@ def provider_snapshot(provider: PaymentProviderDefinition) -> dict[str, Any]:
         "extension_id": provider.extension_id,
         "auto_check_seconds": provider.auto_check_seconds,
     }
+    if provider.source == "core" and provider.provider_id == "telegram_payments":
+        snapshot["receipt"] = _config(provider.provider_id, "receipt", "1") == "1"
+    return snapshot
 
 
 def _safe_url(value: object | None) -> str | None:
@@ -601,9 +686,10 @@ async def _request_json(
     *,
     headers: Mapping[str, str] | None = None,
     json_body: Mapping[str, Any] | None = None,
-    data: Mapping[str, str] | None = None,
+    data: Mapping[str, str] | str | None = None,
     params: Mapping[str, str] | None = None,
     expected: tuple[int, ...] = (200, 201),
+    exact: bool = False,
 ) -> dict[str, Any]:
     timeout = aiohttp.ClientTimeout(total=20, connect=8, sock_read=12)
     try:
@@ -613,7 +699,7 @@ async def _request_json(
                 url,
                 headers=dict(headers or {}),
                 json=dict(json_body) if json_body is not None else None,
-                data=dict(data) if data is not None else None,
+                data=data,
                 params=dict(params) if params is not None else None,
                 allow_redirects=False,
             ) as response:
@@ -632,7 +718,7 @@ async def _request_json(
             "provider_network_error", retryable=True, detail=type(exc).__name__
         ) from exc
     try:
-        decoded = json.loads(body.decode("utf-8"))
+        decoded = json.loads(body.decode("utf-8"), parse_float=Decimal if exact else float)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PaymentProviderError("provider_response_invalid", retryable=False) from exc
     if not isinstance(decoded, dict):
@@ -652,6 +738,12 @@ async def _create_stock_payment(
     currency = normalize_currency(context["charge_currency"])
     intent_id = str(context["intent_id"])
     description = str(context.get("description") or ui_text('runtime.737b293f129b'))[:255]
+    if provider_id in INTERNATIONAL_PROVIDERS:
+        from bot.services.payment_gateways import hosted_payment
+        return await hosted_payment(provider_id, context, hosted_settings(provider_id))
+    if provider_id == "ya_seller":
+        from bot.services.seller_payment import create_seller_invoice
+        return create_seller_invoice(context, _config(provider_id, "item_id"))
     if provider_id == "balance":
         return {
             "status": "succeeded",
@@ -705,6 +797,7 @@ async def _create_stock_payment(
             },
             json_body={
                 "amount": {"value": amount, "currency": currency},
+                **({"payment_method_data": {"type": "sbp"}} if _config(provider_id, "method") == "sbp" else {}),
                 "capture": True,
                 "confirmation": {"type": "redirect", "return_url": return_url},
                 "description": description,
@@ -843,8 +936,11 @@ async def _check_stock_payment(
     external_id = str(context.get("provider_payment_id") or "").strip()
     expected_amount = int(context["charge_amount_minor"])
     expected_currency = normalize_currency(context["charge_currency"])
-    if provider_id in {"telegram_stars", "telegram_payments", "demo"}:
-        return {"status": "pending"}
+    if provider_id in INTERNATIONAL_PROVIDERS and external_id:
+        from bot.services.payment_gateways import hosted_payment
+        return await hosted_payment(provider_id, context, hosted_settings(provider_id), check=True)
+    if provider_id in {"telegram_stars", "telegram_payments", "ya_seller", "demo"}:
+        return {"status": "pending", "metadata": context.get("provider_metadata") or {}}
     if provider_id == "balance":
         return {
             "status": "succeeded",

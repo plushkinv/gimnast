@@ -10,7 +10,7 @@ from copy import deepcopy
 ADMIN = {"permissions": "core.admin.access"}
 MARKETING = {"any_permissions": ["core.marketing.broadcast", "core.marketing.manage", "core.promotions.manage"]}
 SCENARIOS = {"any_permissions": ["core.forms.view", "core.workflows.view", "core.events.view", "core.jobs.view"]}
-SETTINGS = {"any_permissions": ["core.system.manage", "core.updates.manage", "core.customization.manage", "core.system.view"]}
+SETTINGS = {"any_permissions": ["core.admin.access", "core.extensions.manage", "core.system.manage", "core.updates.manage", "core.customization.manage", "core.system.view"]}
 PROMOTIONS = {"any_permissions": ["core.payments.view", "core.promotions.manage"]}
 
 
@@ -21,7 +21,10 @@ def permission_groups(groups):
 
 _CALLBACK_POLICIES = permission_groups((
     ({"permissions": ["core.admin.access", "core.customization.manage"]}, "admin_web_project admin_web_blank admin_web_enable admin_web_disable admin_bot_setup_telegram"),
-    (ADMIN, "admin_panel admin_author_support admin_yadreno admin_yadreno_build_status admin_yadreno_set_key admin_yadreno_new_chat admin_yadreno_cancel admin_yadreno_nudge"),
+    (ADMIN, "admin_panel admin_bot_templates admin_author_support admin_yadreno admin_yadreno_build_status admin_yadreno_set_key admin_yadreno_new_chat admin_yadreno_cancel admin_yadreno_nudge"),
+    ({"permissions": ["core.payments.manage", "core.roles.assign_owner"]}, "pay_visibility pay_visible pay_rates pay_rate"),
+    ({"permissions": "core.payments.manage"}, "pay_field pay_choice pay_enable"),
+    ({"permissions": ["core.system.manage", "core.roles.assign_owner"]}, "admin_backups admin_backup_create admin_backup_preview admin_backup_confirm"),
     (MARKETING, "admin_marketing"),
     (SCENARIOS, "admin_scenarios"),
     (SETTINGS, "admin_bot_settings"),
@@ -29,9 +32,9 @@ _CALLBACK_POLICIES = permission_groups((
     ({"permissions": "core.catalog.view"}, "admin_catalog admin_catalog_list admin_catalog_group admin_catalog_product admin_catalog_offer admin_catalog_preview"),
     ({"permissions": "core.catalog.manage"}, "admin_catalog_wizard admin_catalog_enabled admin_catalog_group_quick admin_catalog_choose_group admin_catalog_quick_product admin_catalog_product_edit admin_catalog_group_edit admin_catalog_offer_add admin_catalog_offer_edit admin_catalog_restore admin_catalog_archive_confirm admin_catalog_archive admin_catalog_wizard_complete"),
     ({"permissions": "core.orders.view"}, "admin_orders admin_order admin_order_filters admin_order_filter_prompt admin_order_filter_invalid admin_order_history admin_order_snapshot"),
-    ({"permissions": "core.orders.manage"}, "admin_order_cancel"),
+    ({"permissions": "core.orders.manage"}, "admin_order_cancel shop_finish"),
     ({"permissions": "core.payments.view"}, "admin_payments admin_payment_list admin_payment admin_payment_providers admin_payment_provider"),
-    ({"permissions": "core.payments.manage"}, "admin_payment_provider_edit admin_payment_recovery"),
+    ({"permissions": "core.payments.manage"}, "admin_payment_recovery"),
     ({"permissions": "core.promotions.manage"}, "admin_promo_create admin_promo_edit admin_promo_archive"),
     ({"permissions": "core.access.view"}, "admin_access admin_access_grants admin_access_grant admin_access_quotas admin_access_quota"),
     ({"permissions": "core.access.manage"}, "admin_access_revoke_confirm admin_access_revoke admin_quota_compensate_confirm admin_quota_compensate"),

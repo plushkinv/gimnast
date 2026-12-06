@@ -182,8 +182,9 @@ def snapshot_sources(root, project_source, work):
     checked_directory(root)
     project = work / 'project'
     web = project / 'web'
-    for name, content in scan_sources(local_path(root, 'web/src')).items():
-        atomic_write(web / 'src' / name, content, mode=0o644)
+    for folder in ('src', 'commerce'):
+        for name, content in scan_sources(local_path(root, 'web/' + folder)).items():
+            atomic_write(web / folder / name, content, mode=0o644)
     for name in ('package.json', 'package-lock.json', 'vite.config.ts', 'index.html', 'preview.html', 'application.html'):
         atomic_write(web / name, read_regular(root / 'web', name), mode=0o644)
     copied_project = work / 'ui_project'

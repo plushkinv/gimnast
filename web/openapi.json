@@ -1512,6 +1512,22 @@
       "CartSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "checkout_issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unavailable",
+                  "mixed_currency"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Checkout Issue"
+          },
           "checkout_public_order_id": {
             "anyOf": [
               {
@@ -5236,6 +5252,11 @@
             "title": "Product Id",
             "type": "integer"
           },
+          "product_name": {
+            "default": "",
+            "title": "Product Name",
+            "type": "string"
+          },
           "purchase_limit": {
             "anyOf": [
               {
@@ -5448,6 +5469,11 @@
       "OrderSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "can_fulfill_manually": {
+            "default": false,
+            "title": "Can Fulfill Manually",
+            "type": "boolean"
+          },
           "checkout_completed_at": {
             "anyOf": [
               {
@@ -7064,13 +7090,47 @@
             "default": null,
             "title": "Media Url"
           },
+          "min_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Price Minor"
+          },
           "name": {
             "title": "Name",
             "type": "string"
           },
+          "price_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Price Currency"
+          },
+          "price_varies": {
+            "default": false,
+            "title": "Price Varies",
+            "type": "boolean"
+          },
           "short_description": {
             "title": "Short Description",
             "type": "string"
+          },
+          "sold_out": {
+            "default": false,
+            "title": "Sold Out",
+            "type": "boolean"
           }
         },
         "required": [
@@ -7674,6 +7734,44 @@
           "idempotency_key"
         ],
         "title": "ProvisionQuota",
+        "type": "object"
+      },
+      "QuickProduct": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "gt": 0,
+            "le": 9007199254740991,
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "name",
+          "price",
+          "idempotency_key"
+        ],
+        "title": "QuickProduct",
         "type": "object"
       },
       "QuotaAudienceFilter": {
@@ -8889,6 +8987,18 @@
             "readOnly": true,
             "title": "Language",
             "type": "string"
+          },
+          "telegram_bot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Telegram Bot Url"
           }
         },
         "required": [
@@ -21174,6 +21284,143 @@
         "x-gimnast-access": "user"
       }
     },
+    "/api/v1/admin/catalog/quick-products": {
+      "post": {
+        "description": "Publish a product and its default offer in one seller submission.",
+        "operationId": "catalog.admin_api_quick_product.post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickProduct"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAdmin"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "commerce"
+        ],
+        "x-gimnast-access": "user"
+      }
+    },
     "/api/v1/admin/catalog/settings": {
       "get": {
         "description": "Settings under the domain permission and ownership rules.",
@@ -31745,6 +31992,157 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Page_FormSessionEntry"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bounded error code; no submitted values or internal exception text."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "commerce"
+        ],
+        "x-gimnast-access": "user"
+      }
+    },
+    "/api/v1/admin/orders/{public_order_id}/fulfill": {
+      "post": {
+        "description": "Mark the order's waiting manual deliveries fulfilled.",
+        "operationId": "orders.admin_api_fulfill_manual.post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "public_order_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": ".*\\S.*",
+              "title": "public_order_id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSnapshot"
                 }
               }
             },
@@ -56524,6 +56922,25 @@
         "parameters": [
           {
             "in": "query",
+            "name": "public_order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": ".*\\S.*",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "public_order_id"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -56673,6 +57090,25 @@
         "description": "Support list through the shared support service.",
         "operationId": "support.list.head",
         "parameters": [
+          {
+            "in": "query",
+            "name": "public_order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": ".*\\S.*",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "public_order_id"
+            }
+          },
           {
             "in": "query",
             "name": "offset",

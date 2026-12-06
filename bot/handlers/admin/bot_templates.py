@@ -13,7 +13,7 @@ from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.services.authorization import require_permission
 from bot.services.bot_templates import (
     list_templates, load_template, missing_template_extensions,
-    schedule_template_application, setup_completed,
+    schedule_template_application, setup_completed, template_installation_status, template_status_page,
 )
 from bot.utils.page_renderer import render_page
 
@@ -28,6 +28,8 @@ async def telegram_only_setup(callback: CallbackQuery, state: FSMContext):
     execution = build_telegram_execution_context(callback)
     try:
         complete_telegram_setup(execution=execution)
+    except ValueError:
+        await show_bot_templates(callback, execution=execution)
     except PermissionError:
         await render_page(callback, 'system_access_denied', execution=execution)
     else:
@@ -128,6 +130,10 @@ async def cancel_bundle_import(callback: CallbackQuery, state: FSMContext):
 
 async def show_bot_templates(target, *, execution, force_new: bool = False, offset: int = 0):
     require_permission(execution.require_actor(), "core.admin.access")
+    progress = template_installation_status()
+    if progress and progress["state"] == "pending":
+        page, data = template_status_page(progress)
+        return await render_page(target, page, execution=execution, force_new=force_new, context={"data": data})
     items = list_templates()
     offset = max(0, min(offset, max(0, len(items) - 1)))
     return await render_page(target, "admin_bot_templates", execution=execution, force_new=force_new,
@@ -153,11 +159,23 @@ async def template_list(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
+async def _show_pending(callback, execution):
+    progress = template_installation_status()
+    if not progress or progress["state"] != "pending":
+        return False
+    page, data = template_status_page(progress)
+    await render_page(callback, page, execution=execution, context={"data": data})
+    await callback.answer()
+    return True
+
+
 @router.callback_query(F.data.startswith("admin_bot_template:"))
 async def template_review(callback: CallbackQuery, state: FSMContext):
     execution = build_telegram_execution_context(callback)
     try:
         require_permission(execution.require_actor(), "core.admin.access")
+        if await _show_pending(callback, execution):
+            return
         package = load_template(callback.data.split(":", 1)[1])
         nonce = uuid.uuid4().hex
         missing = missing_template_extensions(package)
@@ -177,6 +195,8 @@ async def template_review(callback: CallbackQuery, state: FSMContext):
 @router.callback_query(F.data.startswith("admin_bot_template_apply:"))
 async def template_apply(callback: CallbackQuery, state: FSMContext):
     execution = build_telegram_execution_context(callback)
+    if await _show_pending(callback, execution):
+        return
     pending = (await state.get_data()).get("bot_template_request")
     if not pending or pending.get("request_id") != callback.data.split(":", 1)[1]:
         await render_page(callback, "system_action_unavailable", execution=execution)
@@ -189,6 +209,7 @@ async def template_apply(callback: CallbackQuery, state: FSMContext):
         await render_page(callback, "admin_bot_template_unavailable", execution=execution)
     else:
         await state.clear()
-        await render_page(callback, "admin_bot_template_scheduled", execution=execution,
-                          context={"data": {"scheduled": result.get("scheduled") is True}})
+        page, data = template_status_page({"template_id": pending["template_id"],
+                                           "state": "pending" if result.get("scheduled") else "ready"})
+        await render_page(callback, page, execution=execution, context={"data": data})
     await callback.answer()

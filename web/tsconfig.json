@@ -25,7 +25,7 @@
         "./src/sdk.ts"
       ],
       "@gimnast/commerce": [
-        "./src/commerce/App.tsx"
+        "./commerce/App.tsx"
       ],
       "react": [
         "./node_modules/@types/react"
@@ -39,7 +39,6 @@
     "src",
     "scaffold",
     "commerce",
-    "vite.config.ts",
-    "application"
+    "vite.config.ts"
   ]
 }

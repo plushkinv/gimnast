@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import uuid
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.services.marketing import (
@@ -20,7 +22,6 @@ from bot.utils.admin_navigation import (
 from bot.utils.datetime_format import format_datetime_for_display
 from bot.services.money import format_minor
 from bot.utils.page_renderer import render_page
-from bot.utils.text import get_message_text_for_storage
 from bot.utils.numbers import normalize_integer
 from bot.utils.user_pages import detail_pages, pagination_data
 from database.requests import (
@@ -93,9 +94,9 @@ async def admin_coupon_issue(callback: CallbackQuery, state: FSMContext) -> None
     if not can_manage_marketing(callback.from_user.id):
         await _deny(callback)
         return
-    await state.set_state(AdminStates.coupon_json)
-    await state.update_data(coupon_mode="issue")
-    await render_page(callback, "admin_coupon_issue")
+    await state.update_data(coupon_mode="issue", coupon_issue_key=uuid.uuid4().hex)
+    await start_edit(callback, state, "coupon_issue", permission="core.marketing.manage",
+                     parent="admin_coupons", initial=None)
     await callback.answer()
 
 
@@ -104,26 +105,25 @@ async def admin_coupon_auto(callback: CallbackQuery, state: FSMContext) -> None:
     if not can_manage_marketing(callback.from_user.id):
         await _deny(callback)
         return
-    await state.set_state(AdminStates.coupon_json)
     await state.update_data(coupon_mode="automatic")
     current = {
         "enabled": get_setting("auto_coupon_enabled", "0") == "1",
         "discount_percent": int(get_setting("auto_coupon_discount_percent", "10") or 10),
         "lifetime_seconds": int(get_setting("auto_coupon_lifetime_seconds", "2592000") or 2592000),
     }
-    await render_page(callback, "admin_coupon_auto", context={"data": {"configuration": json.dumps(current, ensure_ascii=False, indent=2)}})
+    await start_edit(callback, state, "coupon_auto", permission="core.marketing.manage",
+                     parent="admin_coupons", initial=current)
     await callback.answer()
 
 
-@router.message(AdminStates.coupon_json)
-async def admin_coupon_json(message: Message, state: FSMContext) -> None:
+@saves('coupon_issue', 'coupon_auto')
+async def admin_coupon_fields(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not can_manage_marketing(message.from_user.id):
         await _deny(message)
         return
     try:
-        payload = json.loads(get_message_text_for_storage(message, "plain"))
         if not isinstance(payload, dict):
-            raise TypeError("JSON must be an object")
+            raise TypeError("coupon fields must be an object")
         data = await state.get_data()
         if data.get("coupon_mode") == "automatic":
             configure_automatic_coupons(payload, execution=build_telegram_execution_context(message))
@@ -149,13 +149,13 @@ async def admin_coupon_json(message: Message, state: FSMContext) -> None:
             if len(normalized) == 1:
                 delivery, created = await issue_coupon(
                     execution=build_telegram_execution_context(message), recipient_user_id=recipient_ids[0],
-                    source_type="manual", source_key=payload.get("source_key"), code=payload.get("code"), **common)
+                    source_type="manual", source_key=payload.get("source_key") or data["coupon_issue_key"], code=payload.get("code"), **common)
                 result_data = {"single": True, "code": delivery["code"], "created": created}
             else:
                 deliveries = await issue_coupon_batch(recipient_ids, execution=build_telegram_execution_context(message),
-                                                 batch_key=str(payload.get("batch_key") or ""), **common)
+                                                 batch_key=payload.get("batch_key") or data["coupon_issue_key"], **common)
                 result_data = {"batch": True, "count": len(deliveries)}
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError):
         await render_page(message, "admin_coupon_save_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)
@@ -182,21 +182,20 @@ async def admin_lapsed_edit(callback: CallbackQuery, state: FSMContext) -> None:
     if not can_manage_marketing(callback.from_user.id):
         await _deny(callback)
         return
-    await state.set_state(AdminStates.lapsed_campaign_json)
-    await render_page(callback, "admin_lapsed_edit", context={"data": {
-        "configuration": json.dumps(get_lapsed_access_campaign(), ensure_ascii=False, indent=2)}})
+    await start_edit(callback, state, "lapsed", permission="core.marketing.manage",
+                     parent="admin_lapsed_access", initial=get_lapsed_access_campaign())
     await callback.answer()
 
 
-@router.message(AdminStates.lapsed_campaign_json)
-async def admin_lapsed_json(message: Message, state: FSMContext) -> None:
+@saves('lapsed')
+async def admin_lapsed_fields(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not can_manage_marketing(message.from_user.id):
         await _deny(message)
         return
     try:
-        campaign = set_lapsed_access_campaign(json.loads(get_message_text_for_storage(message, "plain")),
+        campaign = set_lapsed_access_campaign(payload,
                                                execution=build_telegram_execution_context(message))
-    except (TypeError, ValueError, json.JSONDecodeError):
+    except (TypeError, ValueError):
         await render_page(message, "admin_lapsed_save_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)
@@ -265,23 +264,22 @@ async def admin_referrals_edit(callback: CallbackQuery, state: FSMContext) -> No
             "notify_recipient": bool(row["notify_recipient"]), "configuration": json.loads(row["configuration_json"]),
         })
     payload = {"program_enabled": get_setting("referral_program_enabled", "0") == "1", "levels": levels}
-    await state.set_state(AdminStates.referral_program_json)
-    await render_page(callback, "admin_referrals_edit", context={"data": {"configuration": json.dumps(payload, ensure_ascii=False, indent=2)}})
+    await start_edit(callback, state, "referrals", permission="core.marketing.manage",
+                     parent="admin_referrals", initial=payload)
     await callback.answer()
 
 
-@router.message(AdminStates.referral_program_json)
-async def admin_referral_json(message: Message, state: FSMContext) -> None:
+@saves('referrals')
+async def admin_referral_fields(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not can_manage_marketing(message.from_user.id):
         await _deny(message)
         return
     try:
-        payload = json.loads(get_message_text_for_storage(message, "plain"))
         if not isinstance(payload, dict) or set(payload) != {"program_enabled", "levels"}:
             raise ValueError("referral program fields are invalid")
         configure_referral_program(execution=build_telegram_execution_context(message),
                                     enabled=payload["program_enabled"], levels=payload["levels"])
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError):
         await render_page(message, "admin_referrals_save_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)

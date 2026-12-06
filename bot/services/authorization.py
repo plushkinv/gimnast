@@ -95,6 +95,10 @@ def user_role_snapshot(actor_id: int) -> list[dict[str, Any]]:
     return get_user_roles(actor_id)
 
 
+def actor_is_owner(actor_id: int) -> bool:
+    return any(role["role_key"] == "owner" for role in user_role_snapshot(actor_id))
+
+
 def permission_recipients(permission_key: str) -> list[int]:
     """Return internal account IDs with a global permission, excluding banned accounts."""
     return list_users_with_permission(permission_key)

@@ -907,6 +907,15 @@ def expire_stale_order_records(*, limit: int = 100) -> int:
     return len(ids)
 
 
+def get_seller_intent_id(invoice: str, user_id: int) -> str | None:
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT i.intent_id FROM payment_provider_orders p JOIN payment_intents i ON i.id=p.payment_intent_id "
+            "WHERE i.provider_id='ya_seller' AND p.provider_payment_id=? AND i.user_id=?", (invoice, user_id)
+        ).fetchone()
+        return row[0] if row else None
+
+
 def get_payment_intent_record(
     *,
     intent_id: int | None = None,
@@ -1099,6 +1108,7 @@ def prepare_provider_order_record(
     *,
     provider_order_id: str,
     create_idempotency_key: str,
+    creation_metadata: str = "{}",
 ) -> tuple[dict[str, Any], bool]:
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -1136,8 +1146,8 @@ def prepare_provider_order_record(
             """
             INSERT INTO payment_provider_orders(
                 provider_order_id, payment_intent_id, provider_id,
-                amount_minor, currency, create_idempotency_key
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                amount_minor, currency, create_idempotency_key, metadata_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(provider_order_id),
@@ -1146,6 +1156,7 @@ def prepare_provider_order_record(
                 int(intent["charge_amount_minor"]),
                 str(intent["charge_currency"]),
                 str(create_idempotency_key),
+                creation_metadata,
             ),
         )
         conn.execute(

@@ -24,7 +24,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -172,7 +172,7 @@ def operation_text(key: str, **values) -> str:
     path = _operation_root.get() / 'database/gimnast.db'
     if path.is_file():
         try:
-            with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as db:
+            with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
                 row = db.execute("SELECT value FROM settings WHERE key='default_locale'").fetchone()
                 if row: language = str(row[0]).split('-')[0]
         except sqlite3.Error:
@@ -3779,7 +3779,7 @@ async def notify_pending_update_result(
         try:
             from bot.adapters.telegram.authorization import permission_recipients
 
-            permission = "core.customization.manage" if payload.get("operation") == "customization" else "core.updates.manage"
+            permission = "core.customization.manage" if payload.get("operation") in {"customization", "template"} else "core.updates.manage"
             admin_ids = permission_recipients(permission)
         except Exception:
             logger.exception("Cannot resolve administrators for installer update result")
@@ -3797,6 +3797,16 @@ async def notify_pending_update_result(
         from bot.services.bot_bundles import bundle_error_context
 
         data.update(bundle_error_context(payload["bundle_error"]))
+    page_key = ("admin_bot_bundle_error" if payload.get("bundle_error") else
+                "admin_maintenance_result" if payload.get("operation") == "customization" else "admin_update_result")
+    if payload.get("operation") == "template":
+        from bot.services.bot_templates import template_installation_status, template_status_page
+        progress = template_installation_status(root=root, snapshot_id=payload["snapshot_id"])
+        if progress is None:
+            return False
+        # The result file is written before releasing the two runtime processes.
+        progress["state"] = "ready" if status == "success" else "failed"
+        page_key, data = template_status_page(progress)
     delivered = True
     for admin_id in admin_ids:
         try:
@@ -3807,8 +3817,7 @@ async def notify_pending_update_result(
             message = await send_background_page(
                 bot, telegram_id=admin_id,
                 request_id=f"update-result:{payload.get('snapshot_id') or 'pending'}:{admin_id}",
-                page_key=("admin_bot_bundle_error" if payload.get("bundle_error") else
-                          "admin_maintenance_result" if payload.get("operation") == "customization" else "admin_update_result"),
+                page_key=page_key,
                 context={"data": data},
             )
             if message is None:

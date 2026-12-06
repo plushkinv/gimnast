@@ -7,6 +7,7 @@ from bot.services.locale import installation_locale
 from bot.application.context import ExecutionContext
 from bot.services.authorization import require_permission
 
+import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -20,7 +21,7 @@ from bot.services.workflow_definitions import (
     publish_workflow_revision,
     save_workflow_step,
 )
-from database.requests import get_offer_record
+from database.requests import get_offer_record, get_workflow_by_key, list_workflow_revisions
 
 
 STOCK_FULFILLMENT_TEMPLATE_KEYS = (
@@ -153,6 +154,46 @@ def _template_steps(
             },
         ]
     raise ValueError("unknown stock fulfillment template")
+
+
+SHOP_MANUAL_WORKFLOW = "shop_manual_fulfillment"
+
+
+def shop_manual_workflow(*, require_owned: bool = False) -> dict[str, Any] | None:
+    workflow = get_workflow_by_key(SHOP_MANUAL_WORKFLOW)
+    if workflow and (workflow["owner_type"] != "core" or workflow["owner_id"] != "core.shop_manual"):
+        if require_owned:
+            raise ValueError("the shop manual workflow key is already in use")
+        return None
+    return workflow
+
+
+def ensure_shop_manual_workflow(*, execution: ExecutionContext) -> None:
+    """Publish the stock manual delivery once. A retry can finish an interrupted draft."""
+    from bot.services.workflow_definitions import change_workflow_status
+    from localization import text
+
+    require_permission(execution.require_actor(), "core.workflows.manage")
+    workflow = shop_manual_workflow(require_owned=True)
+    if workflow is None:
+        try:
+            workflow, _ = create_workflow(
+                workflow_key=SHOP_MANUAL_WORKFLOW,
+                title=text("shop.manual.title", installation_locale()),
+                trigger_type="payment_confirmation", owner_id="core.shop_manual", execution=execution,
+            )
+        except sqlite3.IntegrityError:
+            workflow = shop_manual_workflow(require_owned=True)
+            if workflow is None:
+                raise
+    if workflow["active_revision_id"]:
+        if workflow["status"] != "active":
+            change_workflow_status(workflow["id"], "active", execution=execution)
+        return
+    draft = next(row for row in list_workflow_revisions(workflow["id"]) if row["status"] == "draft")
+    for step in _template_steps("service_request", {"page_key": "shop_manual_notice"}):
+        save_workflow_step(draft["id"], step, execution=execution)
+    publish_workflow_revision(draft["id"], execution=execution)
 
 
 def create_stock_fulfillment_template(

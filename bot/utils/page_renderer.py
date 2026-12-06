@@ -13,7 +13,6 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any
-from urllib.parse import urlparse
 from uuid import uuid4
 from database.requests import get_installation_locale
 
@@ -24,6 +23,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from bot.utils.telegram_links import is_allowed_button_url
 from bot.application.context import ExecutionContext
 from bot.extensions.runtime_context import extension_execution_context
 from bot.utils.placeholders import (
@@ -560,7 +560,7 @@ def _build_keyboard(
         if contains_placeholder(rendered):
             logger.warning("URL кнопки '%s' содержит неизвестный плейсхолдер — пропускаем", btn_id)
             return None
-        if not _is_allowed_button_url(rendered):
+        if not is_allowed_button_url(rendered):
             logger.warning("URL кнопки '%s' не прошёл проверку схемы — пропускаем", btn_id)
             return None
         return rendered
@@ -920,12 +920,7 @@ def _build_keyboard(
         for row_btns in append_buttons:
             builder.row(*row_btns)
 
-    keyboard = builder.as_markup()
-    if context.get('_admin_landing'):
-        from bot.utils.admin_navigation import pin_admin_navigation
-
-        return pin_admin_navigation(keyboard, context['locale'])
-    return keyboard
+    return builder.as_markup()
 
 
 def _normalize_runtime_visibility(raw_visibility: Optional[Dict[str, bool]]) -> tuple[Dict[str, bool], set[str]]:
@@ -948,21 +943,6 @@ def _normalize_runtime_visibility(raw_visibility: Optional[Dict[str, bool]]) -> 
             continue
         visibility[button_id] = visible
     return visibility, invalid_ids
-
-
-def _is_allowed_button_url(url: str) -> bool:
-    """Allows only safe URL button schemes after wildcarding."""
-    try:
-        parsed = urlparse(url)
-    except ValueError:
-        return False
-    if parsed.scheme not in {'http', 'https', 'tg'}:
-        return False
-    if parsed.scheme in {'http', 'https'} and not parsed.netloc:
-        return False
-    if parsed.scheme == 'tg' and (not url.startswith('tg://') or not parsed.netloc):
-        return False
-    return True
 
 
 def _normalize_context_mapping(context: Optional[Mapping[str, Any]], field_name: str = 'context') -> Dict[str, Any]:
@@ -1490,9 +1470,6 @@ async def _prepare_page_render(
             scope='access_policy',
             guard_result=PageGuardResult(False, page_key='guard_access_denied'),
         )
-    admin_landing = rendered_page_key == requested_page_key and (
-        rendered_page_key == 'admin_home' or (context or {}).get('_admin_landing') is True
-    )
     render_context = _build_render_context(
         target,
         rendered_page_key,
@@ -1601,14 +1578,6 @@ async def _prepare_page_render(
         render_context,
         effective_replacements,
     )
-
-    render_context.pop('_admin_landing', None)
-    if admin_landing:
-        from bot.services.authorization import actor_has_permission
-
-        if actor_has_permission(execution.actor_id, "core.admin.access"):
-            render_context['_admin_landing'] = True
-            render_context['locale'] = resolved_locale
 
     from bot.utils.action_dispatcher import apply_action_policy_previews
 

@@ -49,7 +49,7 @@ def unpack(package):
 
 
 def release_manifest(root=PROJECT_ROOT, *, project="blank"):
-    if project not in {"blank", "commerce", "application"}:
+    if project not in {"blank", "commerce"}:
         raise ValueError("unknown release project")
     root = Path(root)
     source = 'scaffold' if project == 'blank' else project
@@ -62,7 +62,7 @@ def release_manifest(root=PROJECT_ROOT, *, project="blank"):
 
 
 def verify_release(root=PROJECT_ROOT, *, project="blank"):
-    if project not in {"blank", "commerce", "application"}:
+    if project not in {"blank", "commerce"}:
         raise ValueError("unknown release project")
     root = Path(root)
     source = 'scaffold' if project == 'blank' else project
@@ -91,13 +91,6 @@ def commerce_package(root=PROJECT_ROOT):
                     {name: read_regular(root / 'web/prebuilt-commerce', name) for name in manifest['files']})
 
 
-def application_package(root=PROJECT_ROOT):
-    manifest = verify_release(root, project='application')
-    root = Path(root)
-    return portable(scan_sources(root / 'web/application'),
-                    {name: read_regular(root / 'web/prebuilt-application', name) for name in manifest['files']})
-
-
 def export_project(root=PROJECT_ROOT):
     from web_tools.paths import publication_lock
     from web_tools.project import ProjectStore
@@ -119,10 +112,13 @@ def check_installation_inputs(root=PROJECT_ROOT):
     """Base installation validates delivered artifacts without building a product."""
     verify_release(root)
     verify_release(root, project="commerce")
-    verify_release(root, project="application")
-    from bot.services.bot_templates import load_template, TEMPLATES_DIR
-    for path in sorted(TEMPLATES_DIR.glob('*.json')):
-        package = load_template(path.stem, language='ru')
+    from bot.services.bot_templates import load_template
+    directory = Path(root) / 'templates'
+    ids = {path.stem for path in directory.glob('*.json')}
+    if not {'blank', 'commerce'} <= ids:
+        raise ValueError('missing shipped bot template')
+    for template_id in sorted(ids):
+        package = load_template(template_id, language='ru', directory=directory)
         if 'web' in package:
             unpack(package['web'])
     return {'ready': True, 'service_interface': True}
@@ -133,6 +129,6 @@ if __name__ == '__main__':
     import json
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('verify', 'manifest'))
-    parser.add_argument('--project', choices=('blank', 'commerce', 'application'), default='blank')
+    parser.add_argument('--project', choices=('blank', 'commerce'), default='blank')
     args = parser.parse_args()
     print(json.dumps(release_manifest(project=args.project) if args.action == 'manifest' else check_installation_inputs()))

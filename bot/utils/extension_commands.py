@@ -17,6 +17,10 @@ logger = logging.getLogger(__name__)
 _COMMAND_RE = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 _RESERVED_CORE_COMMANDS = {
     'admin',
+    'yaadmin',
+    'yaa',
+    'yaan',
+    'cancel',
     'start',
     'id',
     'help',

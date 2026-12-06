@@ -207,7 +207,10 @@ class WebApplication:
         account = get_user_by_id(session["user_id"])
         editor = bool(session["auth_kind"] == "mini_app" and account and not account["is_banned"]
                       and actor_has_permission(session["user_id"], "core.admin.access"))
+        from bot.utils.telegram_links import build_telegram_link
+        username = getattr(getattr(self.presentation, 'bot', None), 'my_username', '')
         return web.json_response(Session(authenticated=True, account_id=session["user_id"],
+                                  telegram_bot_url=build_telegram_link(username) if username else None,
                                   auth_kind=session["auth_kind"], csrf_token=session["csrf_token"], editor_allowed=editor).model_dump(mode="json"))
 
     async def mini_app(self, request):

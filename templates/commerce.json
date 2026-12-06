@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "commerce",
-  "version": "1",
+  "version": "3",
   "web": {
     "builtin": "commerce"
   },
@@ -47,7 +47,8 @@
             "action_value": "cmd_catalog",
             "row": 0,
             "col": 0,
-            "is_hidden": false
+            "is_hidden": false,
+            "color": "primary"
           },
           {
             "id": "cart",
@@ -67,8 +68,8 @@
             },
             "action_type": "internal",
             "action_value": "cmd_orders",
-            "row": 2,
-            "col": 0,
+            "row": 1,
+            "col": 1,
             "is_hidden": false
           },
           {
@@ -78,7 +79,7 @@
             },
             "action_type": "web_app",
             "action_value": "/",
-            "row": 3,
+            "row": 2,
             "col": 0,
             "is_hidden": false
           },
@@ -89,7 +90,7 @@
             },
             "action_type": "callback",
             "action_value": "admin_panel",
-            "row": 4,
+            "row": 3,
             "col": 0,
             "is_hidden": false,
             "access_policy": {
@@ -98,6 +99,47 @@
           }
         ]
       }
+    },
+    {
+      "operation": "page.update",
+      "page_key": "admin_home",
+      "patch": {
+        "buttons_custom": [
+          {
+            "id": "catalog",
+            "label": {
+              "$text": "template.admin_catalog"
+            },
+            "action_type": "callback",
+            "action_value": "admin_catalog",
+            "row": 0,
+            "col": 0,
+            "is_hidden": false,
+            "access_policy": {
+              "permissions": "core.catalog.view"
+            }
+          },
+          {
+            "id": "orders",
+            "label": {
+              "$text": "template.admin_orders"
+            },
+            "action_type": "callback",
+            "action_value": "admin_orders",
+            "row": 0,
+            "col": 1,
+            "is_hidden": false,
+            "access_policy": {
+              "permissions": "core.orders.view"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "operation": "setting.set",
+      "key": "catalog_manual_fulfillment",
+      "value": true
     }
   ]
 }

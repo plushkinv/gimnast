@@ -49,6 +49,8 @@ def _product(row: Mapping[str, Any]) -> ProductSnapshot:
     return ProductSnapshot(
         id=row["id"], group_id=row["group_id"], key=row["product_key"],
         name=row["name"], short_description=row["short_description"],
+        min_price_minor=row.get("min_price_minor"), price_currency=row.get("price_currency"),
+        price_varies=bool(row.get("price_varies")), sold_out=bool(row.get("sold_out")),
         full_description=row["full_description"],
         **_catalog_media(row, 'products'),
     )
@@ -62,7 +64,7 @@ def _catalog_media(row, kind):
 def _offer(row: Mapping[str, Any]) -> OfferSnapshot:
     return OfferSnapshot(
         id=row["id"], product_id=row["product_id"], group_id=row["group_id"],
-        key=row["offer_key"], name=row["name"], description=row["description"],
+        key=row["offer_key"], product_name=row.get("product_name", ""), name=row["name"], description=row["description"],
         price_minor=row["price_minor"], currency=row["currency"],
         purchase_limit=row["purchase_limit"], quantity_mode=row["quantity_mode"],
         requires_form=row["pre_payment_form_revision_id"] is not None,
@@ -70,7 +72,7 @@ def _offer(row: Mapping[str, Any]) -> OfferSnapshot:
     )
 
 
-def _order(row: Mapping[str, Any]) -> OrderSnapshot:
+def _order(row: Mapping[str, Any], *, can_fulfill_manually: bool = False) -> OrderSnapshot:
     from database.requests import get_form_session
 
     items = []
@@ -88,7 +90,7 @@ def _order(row: Mapping[str, Any]) -> OrderSnapshot:
         **{key: row[key] for key in ("public_order_id", "user_id", "quote_version", "version", "stock_status", "stock_expires_at", "original_amount_minor", "discount_percent",
             "discount_amount_minor", "payable_amount_minor", "currency", "promo_code", "checkout_status", "payment_status", "fulfillment_status",
             "created_at", "updated_at", "expires_at", "checkout_completed_at", "payment_attempt_count", "latest_payment_attempt")},
-        items=tuple(items), fulfilled_item_count=completed, partially_fulfilled=0 < completed < len(items))
+        can_fulfill_manually=can_fulfill_manually, items=tuple(items), fulfilled_item_count=completed, partially_fulfilled=0 < completed < len(items))
 
 
 def _attempt(row: Mapping[str, Any]) -> PaymentAttemptSnapshot:
@@ -233,7 +235,14 @@ class BusinessAPI(SupportAPI, AccountsAPI, AccessAPI, FormsAPI, WorkflowsAPI, Ma
                                          version=item["version"], offer=_offer(offer) if offer else None))
         from database.requests import get_cart_order_record
         previous = get_cart_order_record(user_id=self.execution.require_actor(), cart_version=row["version"])
-        return CartSnapshot(version=row["version"], items=tuple(items), checkout_public_order_id=previous["public_order_id"] if previous else None,
+        issue = None
+        if any(not item.offer or (item.offer.stock_enabled and (item.offer.available_quantity or 0) < item.quantity)
+               for item in items):
+            issue = "unavailable"
+        elif len({item.offer.currency for item in items if item.offer}) > 1:
+            issue = "mixed_currency"
+        return CartSnapshot(version=row["version"], items=tuple(items), checkout_issue=issue,
+                            checkout_public_order_id=previous["public_order_id"] if previous else None,
                             checkout_status=previous["checkout_status"] if previous else None)
 
     def cart(self) -> CartSnapshot:

@@ -144,6 +144,65 @@ async def consume_order_fulfillment_event(
     return EventConsumerResult()
 
 
+def _shop_manual_items(order: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from bot.services.fulfillment_templates import shop_manual_workflow
+    if (order["checkout_status"] != "completed" or order["payment_status"] not in {"confirmed", "not_required"}
+            or order["stock_status"] not in {"not_required", "consumed"}):
+        return []
+    workflow = shop_manual_workflow()
+    if not workflow:
+        return []
+    items = []
+    for item in order["items"]:
+        selected = item.get("fulfillment_selected_workflow_id")
+        if selected is None and item.get("fulfillment_workflow_revision_id"):
+            revision = get_workflow_revision(item["fulfillment_workflow_revision_id"])
+            selected = revision["workflow_id"] if revision else None
+        if selected == workflow["id"]:
+            items.append(item)
+    return items
+
+
+def can_finish_manual_order(order: Mapping[str, Any]) -> bool:
+    pending = [item for item in _shop_manual_items(order) if item["fulfillment_status"] != "completed"]
+    return bool(pending) and all(item["fulfillment_status"] == "awaiting_admin" for item in pending)
+
+
+async def finish_manual_order(public_order_id: str, *, execution) -> dict[str, Any]:
+    """Resolve this order's linked manual deliveries, preserving financial finality."""
+    from bot.services.authorization import require_permission
+    from bot.services.workflow_runtime import _resume_admin_step, get_runtime_workflow_run
+    from bot.services.orders import hydrate_order
+
+    require_permission(execution.require_actor(), "core.orders.manage")
+    order = get_order_record(public_order_id=public_order_id)
+    if order is None:
+        raise KeyError("order not found")
+    items = _shop_manual_items(order)
+    if not items or any(item["fulfillment_status"] not in {"completed", "awaiting_admin"} for item in items):
+        raise ValueError("manual order is not ready")
+    for item in items:
+        if item["fulfillment_status"] == "completed":
+            continue
+        run = get_runtime_workflow_run(item["workflow_run_id"])
+        if (not run or run["subject_type"] != "order_item" or run["subject"].get("order_item_id") != item["id"]
+                or run["workflow_id"] != item["fulfillment_selected_workflow_id"]):
+            raise ValueError("manual order workflow mismatch")
+        if run["status"] == "completed":
+            sync_order_fulfillment_from_workflow(run)
+            continue
+        if run["current_step_key"] != "review":
+            raise ValueError("manual delivery is not awaiting seller review")
+        try:
+            await _resume_admin_step(run["run_id"], expected_run_version=run["version"], execution=execution)
+        except (ValueError, RuntimeError):
+            current = get_runtime_workflow_run(run["run_id"])
+            if not current or current["status"] != "completed":
+                raise
+            sync_order_fulfillment_from_workflow(current)
+    return hydrate_order(get_order_record(public_order_id=public_order_id))
+
+
 async def _fulfill_item(context: EventDeliveryContext, order: Mapping[str, Any]) -> EventConsumerResult:
     event = context.envelope
     from bot.services.workflow_runtime import execute_workflow_run, start_workflow_run

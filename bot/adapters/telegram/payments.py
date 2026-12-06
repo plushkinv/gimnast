@@ -1,5 +1,6 @@
 """Telegram invoice creation and authoritative payment-update adaptation."""
 
+import json
 from typing import Any, Mapping
 
 from aiogram.types import LabeledPrice
@@ -39,8 +40,17 @@ def configure_telegram_payment_transport(bot: Any) -> None:
             title = await _invoice_text(bot, "telegram_invoice_title", execution, presentation, limit=32)
             description = await _invoice_text(bot, "telegram_invoice_description", execution, presentation, limit=255)
             label = await _invoice_text(bot, "telegram_invoice_price", execution, presentation, limit=32)
+            invoice_options = {}
+            if selected == "telegram_payments" and context["charge_currency"] == "RUB" and context["receipt"]:
+                from bot.services.money import currency_exponent
+                from decimal import Decimal
+                total = Decimal(context["charge_amount_minor"]).scaleb(-currency_exponent(context["charge_currency"]))
+                invoice_options = {"need_email": True, "send_email_to_provider": True,
+                                   "provider_data": json.dumps({"receipt": {"items": [{"description": label, "quantity": "1.00",
+                                       "amount": {"value": format(total, "f"), "currency": context["charge_currency"]}, "vat_code": 1}]}})}
             try:
                 link = await bot.create_invoice_link(
+                    **invoice_options,
                     title=title,
                     description=description,
                     payload=str(context["intent_id"]),

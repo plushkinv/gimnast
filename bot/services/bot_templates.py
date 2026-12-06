@@ -28,17 +28,71 @@ def setup_completed() -> bool:
     return get_setting("bot_setup_completed", "0") == "1"
 
 
+def template_installation_status(*, root: Path | None = None, snapshot_id: str | None = None) -> dict[str, Any] | None:
+    """Read the updater's durable request, including the result retained after rollback."""
+    from bot.services import update_rollback as maintenance
+
+    root = root or TEMPLATES_DIR.parent
+    if snapshot_id is not None:
+        directories = [maintenance._safe_snapshot_dir(root, snapshot_id)]
+    else:
+        directory = maintenance._pre_update_root(root)
+        directories = sorted(directory.glob("*/" + maintenance.SERVICE_REQUEST_FILENAME), reverse=True)
+        directories = [path.parent for path in directories]
+    for directory in directories:
+        path = directory / maintenance.SERVICE_REQUEST_FILENAME
+        if not path.is_file():
+            continue
+        try:
+            request = maintenance._load_json(path)
+        except maintenance.UpdateRollbackError:
+            if not path.exists():
+                continue
+            raise
+        if request.get("customization_operation") != "template":
+            continue
+        template_id = request["arguments"]["template_id"]
+        result = request.get("maintenance_result") or {}
+        state = "pending"
+        if request.get("maintenance_phase") == "accepted" or request.get("status") in {"success", "failed"}:
+            state = "ready" if result.get("success") else "failed"
+        return {"template_id": template_id, "snapshot_id": directory.name, "state": state,
+                "failure_step": result.get("failure_step", "prepare")}
+    return None
+
+
+def template_status_page(status: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Provide safe page data for both the interactive and restart notification paths."""
+    template_id = status["template_id"]
+    state = status["state"]
+    data = {"is_shop": template_id == "commerce", "template_id": template_id,
+            "snapshot_id": status.get("snapshot_id", "")}
+    if state == "ready" and data["is_shop"]:
+        from bot.services.catalog import catalog_summary
+        data["first_product"] = catalog_summary()["products_current"] == 0
+        data["has_products"] = not data["first_product"]
+    if state == "failed":
+        data["failure_" + status["failure_step"]] = True
+    page = {"pending": "admin_bot_template_scheduled", "ready": "admin_bot_template_ready",
+            "failed": "admin_bot_template_failed"}[state]
+    return page, data
+
+
 def complete_telegram_setup(*, execution) -> None:
     """Finish base setup without selecting or installing a product template."""
     require_permission(execution.require_actor(), 'core.admin.access')
     require_permission(execution.require_actor(), 'core.customization.manage')
+    progress = template_installation_status()
+    if progress and progress["state"] == "pending":
+        raise ValueError("template_installation_pending")
     set_settings({'bot_setup_completed': '1'})
 
 
-def load_template(template_id: str, *, language: str | None = None) -> dict[str, Any]:
+def load_template(template_id: str, *, language: str | None = None, directory: Path | None = None) -> dict[str, Any]:
     if not isinstance(template_id, str) or not _ID.fullmatch(template_id):
         raise ValueError("invalid bot template id")
-    path = TEMPLATES_DIR / f"{template_id}.json"
+    directory = TEMPLATES_DIR if directory is None else directory
+    path = directory / f"{template_id}.json"
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 96 * 1024 * 1024:
         raise ValueError("bot template is missing or exceeds its size limit")
     raw = path.read_bytes()
@@ -91,14 +145,12 @@ def load_template(template_id: str, *, language: str | None = None) -> dict[str,
     ):
         raise ValueError("invalid template extension dependencies")
     if 'web' in package:
-        from web_tools.distribution import blank_package, commerce_package, application_package, unpack
+        from web_tools.distribution import blank_package, commerce_package, unpack
         from web_tools.paths import canonical
         if package['web'] == {'builtin': 'blank'}:
-            package['web'] = blank_package(TEMPLATES_DIR.parent)
-        elif package['web'] == {'builtin': 'application'}:
-            package['web'] = application_package(TEMPLATES_DIR.parent)
+            package['web'] = blank_package(directory.parent)
         elif package['web'] == {'builtin': 'commerce'}:
-            package['web'] = commerce_package(TEMPLATES_DIR.parent)
+            package['web'] = commerce_package(directory.parent)
         unpack(package['web'])
         raw += canonical(package['web'])
     package["fingerprint"] = hashlib.sha256(raw).hexdigest()

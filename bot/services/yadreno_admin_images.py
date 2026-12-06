@@ -214,7 +214,7 @@ async def deliver_documents(bot, request, api_key, images):
     from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
     from aiogram.types import FSInputFile
     from bot.adapters.telegram.context import build_telegram_execution_context
-    from bot.utils.page_renderer import PreparedPageRender, prepare_page_render
+    from bot.utils.yadreno_admin_pages import prepare_screen
     from bot.utils.admin import can_use_yadreno_admin
 
     errors = 0
@@ -235,10 +235,8 @@ async def deliver_documents(bot, request, api_key, images):
                     if not can_use_yadreno_admin(request.author):
                         break
                     execution = build_telegram_execution_context(telegram_id=request.author, request_id=f'yaa-image:{request.request_id}:{attachment.result_id}')
-                    display = await prepare_page_render(bot, 'yaa_generated_image', execution=execution,
+                    display = prepare_screen('yaa_generated_image', execution=execution,
                         context={'data': {'original_url': attachment.original.download_url, 'caption': ''}})
-                    if not isinstance(display, PreparedPageRender) or display.page_key != 'yaa_generated_image':
-                        raise ImageError('Generated photo page unavailable')
                     if not receipts.transition_image_delivery(*identity, 'pending', 'sending'):
                         continue
                     try:

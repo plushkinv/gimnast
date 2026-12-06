@@ -31,6 +31,7 @@ def project_inventory(folder):
 def source_version(root, *, include_commit=False):
     web = Path(root) / 'web'
     inventory = project_inventory(web / 'src')
+    inventory.update({'../commerce/' + name: entry for name, entry in project_inventory(web / 'commerce').items()})
     for name in ('package.json', 'package-lock.json', 'vite.config.ts', 'index.html', 'preview.html', 'application.html'):
         content = read_regular(web, name)
         inventory['../' + name] = {'sha256': digest(content), 'size': len(content)}
@@ -60,7 +61,8 @@ def compile_files(root, runtime, project, stage, *, build_id, instance_id, toolc
                          '@gimnast/sdk': [str(web / 'src/sdk.ts')],
                          '@gimnast/preview': [str(web / 'src/preview-contract.ts')],
                          '@gimnast/project-preview': [str(project / 'preview.ts' if (project / 'preview.ts').is_file() else web / 'src/preview-empty.ts')],
-                         '@gimnast/commerce': [str(web / 'src/commerce/App.tsx')],
+                         '@gimnast/commerce': [str(web / 'commerce/App.tsx')],
+                         'lucide-react': [str(web / 'node_modules/lucide-react')],
                          'react': [str(web / 'node_modules/@types/react')],
                          'react/*': [str(web / 'node_modules/@types/react/*')],
                          'react-dom/*': [str(web / 'node_modules/@types/react-dom/*')]}}

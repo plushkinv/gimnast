@@ -1,11 +1,11 @@
-"""Classify Yadreno Admin failures for database-backed presentation."""
+"""Classify Yadreno Admin failures for the release-owned Telegram interface."""
 from __future__ import annotations
 
 from bot.services.yadreno_admin import YadrenoAdminError
 
 
 def yadreno_admin_error_page(error: YadrenoAdminError, *, cancelling: bool = False) -> tuple[str, dict]:
-    """Expose safe authored details; stock labels and recovery hints live in pages."""
+    """Expose safe authored details; stock labels and recovery hints live in the assistant catalogs."""
     if error.kind == "configuration":
         return "yaa_error_configuration", {}
     if error.kind == "authentication" or error.status_code in {401, 403} or "invalid api_key" in str(error).casefold():

@@ -3,7 +3,7 @@ from __future__ import annotations
 from aiohttp_pydantic.oas.typing import r200
 from bot.application.contracts import Identifier, RequestKey, Offset, Limit, Page, OrderSnapshot, PaymentMethodSnapshot, PaymentAttemptSnapshot, PaymentStartResult
 from bot.application.commerce_admin_contracts import (
-    GroupAdmin, ProductAdmin, OfferAdmin, CreateGroup, CreateProduct, CreateOffer, UpdateGroup,
+    GroupAdmin, ProductAdmin, OfferAdmin, CreateGroup, CreateProduct, QuickProduct, CreateOffer, UpdateGroup,
     UpdateProduct, UpdateOffer, ArchiveCatalog, CatalogSettings, BalanceSnapshot, BalanceOperation,
     StartTopup, PaymentAdmin, PaymentEffect, PaymentRecovery, ProviderDiagnostic, ConfigureProvider,
     ConfigureProviderResult, PaymentSummary,
@@ -111,6 +111,17 @@ async def product_create(request, body: CreateProduct) -> r200[ProductAdmin]:
     Tags: commerce
     """
     return response(api(request).create_catalog_product(**body.model_dump()))
+
+
+@routes.post("/api/v1/admin/catalog/quick-products", name="catalog.admin_api_quick_product")
+@typed
+@http_access("user")
+async def quick_product(request, body: QuickProduct) -> r200[ProductAdmin]:
+    """Publish a product and its default offer in one seller submission.
+
+    Tags: commerce
+    """
+    return response(api(request).create_quick_product(**body.model_dump()))
 
 
 @routes.put("/api/v1/admin/catalog/products/{product_id}", name="catalog.admin_api_product_update")
@@ -232,6 +243,17 @@ async def order(request, public_order_id: RequestKey, /) -> r200[OrderSnapshot]:
     Tags: commerce
     """
     return response(api(request).admin_order(public_order_id))
+
+
+@routes.post("/api/v1/admin/orders/{public_order_id}/fulfill", name="orders.admin_api_fulfill_manual")
+@typed
+@http_access("user")
+async def fulfill_manual(request, public_order_id: RequestKey, /, body: EmptyInput) -> r200[OrderSnapshot]:
+    """Mark the order's waiting manual deliveries fulfilled.
+
+    Tags: commerce
+    """
+    return response(await api(request).finish_manual_order(public_order_id))
 
 
 @routes.post("/api/v1/admin/orders/{public_order_id}/cancel", name="orders.admin_api_order_cancel")

@@ -8,7 +8,7 @@ from typing import Any, Mapping
 from bot.services import update_rollback as maintenance
 
 
-OPERATIONS = frozenset({"candidate", "application", "enable", "disable", "uninstall", "rollback_pending", "reset", "template", "bundle_export", "bundle_import"})
+OPERATIONS = frozenset({"candidate", "application", "enable", "disable", "uninstall", "rollback_pending", "reset", "template", "bundle_export", "bundle_import", "backup_restore"})
 
 
 def schedule_customization_maintenance(
@@ -21,7 +21,7 @@ def schedule_customization_maintenance(
     root = maintenance._resolve_project_root(project_root)
     snapshot = None
     with maintenance.update_operation_lock(root):
-        if operation == 'application':
+        if operation in {'application', 'backup_restore'}:
             for path in maintenance._pre_update_root(root).glob('*/' + maintenance.SERVICE_REQUEST_FILENAME):
                 previous = maintenance._load_json(path)
                 if previous.get('customization_operation') != operation or previous.get('arguments', {}).get('operation_id') != arguments.get('operation_id'):
@@ -62,6 +62,9 @@ def _apply(operation: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
     if operation == 'application':
         from web_tools.application import activate_application
         return activate_application(**arguments)
+    if operation == "backup_restore":
+        from bot.services.operations_restore import restore_offline
+        return restore_offline(**arguments)
     if operation == "template":
         from bot.services.bot_templates import _apply_template_offline
 
@@ -174,10 +177,13 @@ def perform_customization_maintenance(
         def save_result(success: bool, message: str, *, bundle_error: str | None = None) -> maintenance.UpdateExecutionResult:
             result = maintenance.UpdateExecutionResult(success, message, snapshot_id, rolled_back=not success)
             request["maintenance_result"] = {"success": success, "message": message}
+            if operation == "template" and not success:
+                request["maintenance_result"]["failure_step"] = failure_step
             maintenance._atomic_write_json(request_path, request)
             maintenance._write_update_result(
                 root, admin_id=admin_id, status="success" if success else "rolled_back", message=message,
-                snapshot_id=snapshot_id, target_commit=snapshot.source_commit, operation="customization",
+                snapshot_id=snapshot_id, target_commit=snapshot.source_commit,
+                operation="template" if operation == "template" else "customization",
                 artifact_path=applied.get("artifact_path") if success else None,
                 bundle_error=bundle_error,
             )
@@ -192,6 +198,7 @@ def perform_customization_maintenance(
             ):
                 raise maintenance.UpdateRollbackError("Customization startup was not acknowledged")
 
+        failure_step = "prepare"
         try:
             maintenance._stop_runtime_services(service_name, project_root=root)
             if mutating:
@@ -215,10 +222,11 @@ def perform_customization_maintenance(
             if operation == "bundle_export":
                 arguments = {**arguments, "project_root": str(root),
                              "backup_path": str(snapshot.snapshot_dir / maintenance.DATABASE_BACKUP_FILENAME)}
-            if operation == "bundle_import":
+            if operation in {"bundle_import", "backup_restore"}:
                 arguments = {**arguments, "project_root": str(root)}
             if operation == 'application':
                 arguments = {**arguments, 'project_root': str(root)}
+            failure_step = "apply"
             applied = _apply(operation, arguments)
             if applied.get("ok") is False:
                 raise maintenance.UpdateRollbackError("Customization validation or application failed")
@@ -227,6 +235,7 @@ def perform_customization_maintenance(
                 expected = [{"extension_id": applied["extension_id"],
                             "fingerprint": applied.get("fingerprint") or applied["active_fingerprint"],
                             "allow_disabled": operation == "candidate"}]
+            failure_step = "startup"
             start_and_check(expected)
             _check_applied(operation, applied)
             message = (ui_text('runtime.6f33d3a23b24', p0=f"{applied['artifact_path']}")

@@ -24,29 +24,16 @@ DEFAULT_AUDIENCE_CONTRACT: dict[str, Any] = {
     "contract_version": AUDIENCE_CONTRACT_VERSION,
     "filters": [{"type": "all_available"}],
 }
-AUDIENCE_FILTER_TYPES = frozenset(
-    {
-        "all_available",
-        "has_positive_paid_order",
-        "never_positive_paid_order",
-        "completed_order",
-        "unfinished_order",
-        "fulfillment_failure",
-        "active_access",
-        "no_active_access",
-        "expired_access",
-        "bought_group",
-        "bought_product",
-        "bought_offer",
-        "did_not_buy_product",
-        "did_not_buy_offer",
-        "received_free_order",
-        "registered_period",
-        "access_scope",
-        "quota_feature",
-        "extension",
-    }
-)
+AUDIENCE_FILTER_FIELDS = {
+    "all_available": (), "has_positive_paid_order": (), "never_positive_paid_order": (),
+    "completed_order": (), "unfinished_order": (), "fulfillment_failure": (), "received_free_order": (),
+    "active_access": ("scope_key",), "no_active_access": ("scope_key",), "expired_access": ("scope_key",),
+    "access_scope": ("scope_key",), "bought_group": ("group_id",), "bought_product": ("product_id",),
+    "did_not_buy_product": ("product_id",), "bought_offer": ("offer_id",), "did_not_buy_offer": ("offer_id",),
+    "registered_period": ("from", "to"), "quota_feature": ("feature_key", "resource_key"),
+    "extension": ("predicate", "params"),
+}
+AUDIENCE_FILTER_TYPES = frozenset(AUDIENCE_FILTER_FIELDS)
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,127}$")
 _COUPON_SOURCE_TYPES = frozenset(
     {"manual", "batch", "positive_payment", "lapsed_access", "referral"}
@@ -161,30 +148,23 @@ def normalize_audience_contract(value: Any) -> dict[str, Any]:
         if filter_type not in AUDIENCE_FILTER_TYPES:
             raise ValueError(f"unsupported audience filter: {filter_type or '<empty>'}")
         item: dict[str, Any] = {"type": filter_type}
-        expected = {"type"}
+        expected = {"type", *AUDIENCE_FILTER_FIELDS[filter_type]}
         if filter_type in {"bought_group"}:
-            expected.add("group_id")
             item["group_id"] = _bounded_int(raw.get("group_id"), "group_id", minimum=1, maximum=2**63 - 1)
         elif filter_type in {"bought_product", "did_not_buy_product"}:
-            expected.add("product_id")
             item["product_id"] = _bounded_int(raw.get("product_id"), "product_id", minimum=1, maximum=2**63 - 1)
         elif filter_type in {"bought_offer", "did_not_buy_offer"}:
-            expected.add("offer_id")
             item["offer_id"] = _bounded_int(raw.get("offer_id"), "offer_id", minimum=1, maximum=2**63 - 1)
         elif filter_type in {"active_access", "no_active_access", "expired_access"}:
-            expected.add("scope_key")
             scope = raw.get("scope_key")
             item["scope_key"] = None if scope in {None, "", "*"} else _key(scope, "scope_key")
         elif filter_type == "access_scope":
-            expected.add("scope_key")
             item["scope_key"] = _key(raw.get("scope_key"), "scope_key")
         elif filter_type == "quota_feature":
-            expected.update({"feature_key", "resource_key"})
             item["feature_key"] = _key(raw.get("feature_key"), "feature_key")
             resource_key = raw.get("resource_key")
             item["resource_key"] = None if resource_key in {None, "", "*"} else str(resource_key)[:256]
         elif filter_type == "registered_period":
-            expected.update({"from", "to"})
             if raw.get("from") is None and raw.get("to") is None:
                 raise ValueError("registered_period requires from or to")
             if raw.get("from") is not None:
@@ -194,7 +174,6 @@ def normalize_audience_contract(value: Any) -> dict[str, Any]:
             if item.get("from") and item.get("to") and item["from"] >= item["to"]:
                 raise ValueError("registered_period from must precede to")
         elif filter_type == "extension":
-            expected.update({"predicate", "params"})
             item["predicate"] = _key(raw.get("predicate"), "predicate")
             item["params"] = _json_object(raw.get("params") or {}, "params", maximum_bytes=4096)
         unknown = set(raw) - expected

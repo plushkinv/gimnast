@@ -129,11 +129,14 @@ def create_support_thread(
 
 
 def list_support_threads(
-    *, user_id: int | None = None, offset: int = 0, limit: int = 50,
+    *, user_id: int | None = None, public_order_id: str | None = None, offset: int = 0, limit: int = 50,
 ) -> tuple[list[Dict[str, Any]], int]:
     """List persisted threads after the application has resolved account visibility."""
     where = "thread.user_id = ?" if user_id is not None else "1 = 1"
     params = (int(user_id),) if user_id is not None else ()
+    if public_order_id is not None:
+        where += " AND thread.order_id = (SELECT id FROM orders WHERE public_order_id = ?)"
+        params += (public_order_id,)
     with get_db() as conn:
         count = conn.execute(
             f"SELECT COUNT(*) FROM support_threads AS thread WHERE {where}", params,

@@ -61,7 +61,7 @@ def get_support_thread(execution: ExecutionContext, thread_id: int) -> dict[str,
 
 
 def list_support_threads(
-    execution: ExecutionContext, *, user_id: int | None = None, offset: int = 0, limit: int = 50,
+    execution: ExecutionContext, *, user_id: int | None = None, public_order_id: str | None = None, offset: int = 0, limit: int = 50,
 ) -> tuple[list[dict[str, Any]], int]:
     actor_id = execution.require_actor()
     if not actor_has_permission(actor_id, "core.support.manage"):
@@ -69,7 +69,7 @@ def list_support_threads(
         if user_id is not None and user_id != actor_id:
             raise AuthorizationDenied("support thread belongs to another account")
         user_id = actor_id
-    return persistence.list_support_threads(user_id=user_id, offset=offset, limit=limit)
+    return persistence.list_support_threads(user_id=user_id, public_order_id=public_order_id, offset=offset, limit=limit)
 
 
 def claim_support_thread(execution: ExecutionContext, thread_id: int) -> str:

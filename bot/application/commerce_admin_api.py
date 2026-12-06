@@ -5,7 +5,7 @@ from bot.application.contracts import Identifier, RequestKey, Page, OrderSnapsho
 from bot.application.errors import _input, _required, BusinessError
 from bot.application.domain_base import gate, call, acall, public, page, pagination
 from bot.application.commerce_admin_contracts import (
-    CreateGroup, UpdateGroup, GroupAdmin, CreateProduct, UpdateProduct, ProductAdmin, CatalogMedia,
+    CreateGroup, UpdateGroup, GroupAdmin, CreateProduct, QuickProduct, UpdateProduct, ProductAdmin, CatalogMedia,
     CreateOffer, UpdateOffer, OfferAdmin, ArchiveCatalog, CatalogSettings, OrderFilters,
     BalanceSnapshot, BalanceOperation, TopupAmount, StartTopup, PaymentAdmin, PaymentEffect,
     PaymentRecovery, ProviderDiagnostic, ProviderConfiguration, ConfigureProvider, ConfigureProviderResult,
@@ -101,6 +101,11 @@ class CommerceAdminAPI:
         gate(self.execution, 'core.catalog.manage', mutation=True)
         return catalog_snapshot(ProductAdmin, call(catalog.create_product, _input(CreateProduct, values).model_dump(), execution=self.execution))
 
+    def create_quick_product(self, **values) -> ProductAdmin:
+        gate(self.execution, 'core.catalog.manage', mutation=True)
+        return catalog_snapshot(ProductAdmin, call(catalog.create_quick_product, execution=self.execution,
+                                                   **_input(QuickProduct, values).model_dump()))
+
     def update_catalog_product(self, product_id, **values) -> ProductAdmin:
         gate(self.execution, 'core.catalog.manage', mutation=True)
         body = _input(UpdateProduct, values)
@@ -136,23 +141,32 @@ class CommerceAdminAPI:
         body = _input(CatalogSettings, values)
         return CatalogSettings(enabled=call(catalog.set_catalog_enabled, body.enabled, execution=self.execution))
 
+    def _admin_order_snapshot(self, row) -> OrderSnapshot:
+        from bot.application.api import _order
+        from bot.services.authorization import actor_has_permission
+        from bot.services.fulfillment import can_finish_manual_order
+        allowed = actor_has_permission(self.execution.actor_id, 'core.orders.manage') and can_finish_manual_order(row)
+        return _order(row, can_fulfill_manually=allowed)
+
     def admin_orders(self, *, offset=0, limit=25, **filters) -> Page[OrderSnapshot]:
         gate(self.execution, 'core.orders.view')
-        from bot.application.api import _order
         rows, total = call(orders.list_orders_admin, execution=self.execution,
             **_input(OrderFilters, filters).model_dump(), **pagination(offset, limit))
-        return Page[OrderSnapshot](items=tuple(_order(row) for row in rows), total=total)
+        return Page[OrderSnapshot](items=tuple(self._admin_order_snapshot(row) for row in rows), total=total)
 
     def admin_order(self, public_order_id) -> OrderSnapshot:
         gate(self.execution, 'core.orders.view')
-        from bot.application.api import _order
-        return _order(_required(call(orders.get_order_admin, execution=self.execution, public_order_id=_input(RequestKey, public_order_id))))
+        return self._admin_order_snapshot(_required(call(orders.get_order_admin, execution=self.execution, public_order_id=_input(RequestKey, public_order_id))))
+
+    async def finish_manual_order(self, public_order_id) -> OrderSnapshot:
+        from bot.services.fulfillment import finish_manual_order
+        gate(self.execution, 'core.orders.manage', mutation=True)
+        return self._admin_order_snapshot(await acall(finish_manual_order, _input(RequestKey, public_order_id), execution=self.execution))
 
     def admin_cancel_order(self, public_order_id) -> OrderSnapshot:
         gate(self.execution, 'core.orders.manage', mutation=True)
-        from bot.application.api import _order
         current = _required(call(orders.get_order_admin, execution=self.execution, public_order_id=_input(RequestKey, public_order_id)))
-        return _order(call(orders.cancel_order_admin, current['id'], execution=self.execution))
+        return self._admin_order_snapshot(call(orders.cancel_order_admin, current['id'], execution=self.execution))
 
     def balance(self) -> Page[BalanceSnapshot]:
         gate(self.execution)

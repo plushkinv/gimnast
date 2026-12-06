@@ -33,6 +33,7 @@ class Session(PublicModel):
     language: str = Field(default_factory=session_language, json_schema_extra={'readOnly': True})
     authenticated: bool
     editor_allowed: bool
+    telegram_bot_url: str | None = None
     account_id: int | None = None
     auth_kind: Literal["mini_app", "oidc", "password"] | None = None
     csrf_token: str | None = None
@@ -569,12 +570,12 @@ from bot.application.support_contracts import (
 @routes.get("/api/v1/support", name="support.list")
 @typed
 @http_access("user")
-async def support_list(request, offset: Offset = 0, limit: Limit = 25) -> r200[Page[SupportThread]]:
+async def support_list(request, public_order_id: RequestKey | None = None, offset: Offset = 0, limit: Limit = 25) -> r200[Page[SupportThread]]:
     """Support list through the shared support service.
 
     Tags: support
     """
-    return response(api(request).support_threads(user_id=request['gimnast_execution'].actor_id, offset=offset, limit=limit))
+    return response(api(request).support_threads(user_id=request['gimnast_execution'].actor_id, public_order_id=public_order_id, offset=offset, limit=limit))
 
 
 @routes.post("/api/v1/support", name="support.create")

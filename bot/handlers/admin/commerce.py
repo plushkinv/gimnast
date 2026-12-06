@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo
@@ -11,11 +10,11 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.services.money import format_minor
 from bot.services.orders import cancel_order_admin, commerce_summary, get_order_admin, list_orders_admin, list_order_history_admin, order_requires_admin_resolution
-from bot.services.payment_providers import STOCK_PAYMENT_PROVIDER_IDS, ProviderConfigurationReviewRequired, configure_stock_payment_provider, provider_diagnostics
 from bot.services.payments import get_payment_intent_admin, list_payment_intents_admin, payment_summary, recover_payment_runtime
 from bot.services.promotions import create_promo_code, get_promo_code_admin, list_promo_codes, update_promo_code
 from bot.states.admin_states import AdminStates
@@ -211,6 +210,21 @@ async def admin_orders(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
 
+@router.callback_query(F.data.startswith("shop_finish:"))
+async def finish_shop_order(callback: CallbackQuery) -> None:
+    from bot.application.api import BusinessAPI
+    from bot.application.errors import BusinessError
+    execution = build_telegram_execution_context(callback)
+    public_order_id = callback.data.partition(":")[2]
+    try:
+        await BusinessAPI(execution).finish_manual_order(public_order_id)
+    except BusinessError:
+        await answer_page(callback, "system_action_unavailable", show_alert=True)
+        return
+    await render_page(callback, "shop_order_fulfilled", execution=execution)
+    await callback.answer()
+
+
 @router.callback_query(F.data.startswith("admin_order:"))
 async def admin_order_detail(callback: CallbackQuery, state: FSMContext | None = None) -> None:
     if not can_view_orders(callback.from_user.id):
@@ -232,6 +246,8 @@ async def admin_order_detail(callback: CallbackQuery, state: FSMContext | None =
     data["back_callback"] = await history_back_callback(state, "orders", int(order["user_id"]), "admin_orders")
     from bot.services.authorization import actor_has_permission
 
+    from bot.services.fulfillment import can_finish_manual_order
+    data["can_finish_manual"] = actor_has_permission(execution.actor_id, "core.orders.manage") and can_finish_manual_order(order)
     data["can_allocate_stock"] = order["stock_status"] == "shortage" and all(actor_has_permission(execution.actor_id, permission) for permission in ("core.orders.manage", "core.catalog.manage"))
     data["can_view_workflow"] = actor_has_permission(execution.actor_id, "core.workflows.view")
     for item in data["items"]:
@@ -364,116 +380,6 @@ async def admin_payment_detail(callback: CallbackQuery, state: FSMContext | None
     await callback.answer()
 
 
-@router.callback_query(F.data == "admin_payment_providers")
-async def admin_payment_providers(callback: CallbackQuery) -> None:
-    if not can_view_payments(callback.from_user.id):
-        await _deny(callback)
-        return
-    items = [
-        {"provider_id": item["provider_id"], "title": item["title"], "configured": bool(item["configured"]),
-         "callback": f"admin_payment_provider:{item['provider_id']}" if item["source"] == "core" else "admin_placeholder"}
-        for item in provider_diagnostics()
-    ]
-    await render_page(callback, "admin_payment_providers", context={"data": {"items": items}}, execution=build_telegram_execution_context(callback))
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("admin_payment_provider:"))
-async def admin_payment_provider(callback: CallbackQuery, state: FSMContext) -> None:
-    if not can_view_payments(callback.from_user.id):
-        await _deny(callback)
-        return
-    provider_id = str(callback.data or "").partition(":")[2]
-    row = next((item for item in provider_diagnostics() if item["provider_id"] == provider_id), None)
-    if row is None or provider_id not in STOCK_PAYMENT_PROVIDER_IDS:
-        await answer_page(callback, "admin_payment_provider_missing", show_alert=True)
-        return
-    await state.clear()
-    data = {
-        "provider_id": provider_id, "title": row["title"], "configured": bool(row["configured"]),
-        "purposes": ", ".join(row["purposes"]), "fields_json": json.dumps(row["configuration"]["fields"], ensure_ascii=False, indent=2),
-    }
-    await render_page(callback, "admin_payment_provider", context={"data": data}, execution=build_telegram_execution_context(callback))
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("admin_payment_provider_edit:"))
-async def admin_payment_provider_edit(callback: CallbackQuery, state: FSMContext) -> None:
-    if not can_manage_payments(callback.from_user.id):
-        await _deny(callback)
-        return
-    provider_id = str(callback.data or "").partition(":")[2]
-    if provider_id not in STOCK_PAYMENT_PROVIDER_IDS:
-        await answer_page(callback, "admin_payment_provider_missing", show_alert=True)
-        return
-    await state.set_state(AdminStates.payment_provider_json)
-    await state.update_data(payment_provider_id=provider_id)
-    await render_page(callback, "admin_payment_provider_edit", execution=build_telegram_execution_context(callback))
-    await callback.answer()
-
-
-@router.message(AdminStates.payment_provider_json)
-async def admin_payment_provider_json(message: Message, state: FSMContext) -> None:
-    if not can_manage_payments(message.from_user.id):
-        return
-    data = await state.get_data()
-    provider_id = str(data.get("payment_provider_id") or "")
-    raw_payload = get_message_text_for_storage(message, "plain")
-    execution = build_telegram_execution_context(message)
-    try:
-        await message.delete()
-    except Exception:
-        pass
-    try:
-        patch = json.loads(raw_payload)
-        result = configure_stock_payment_provider(provider_id, patch, execution=execution)
-    except ProviderConfigurationReviewRequired as review:
-        await _show_provider_change_review(message, state, provider_id, patch, review.review, execution=execution, force_new=True)
-        return
-    except (TypeError, ValueError, json.JSONDecodeError):
-        await render_page(message, "admin_payment_invalid_configuration", execution=execution, force_new=True)
-        return
-    await state.clear()
-    await render_page(message, "admin_payment_provider_saved", context={"data": {"provider_id": provider_id, "configured": bool(result["configured"])}}, execution=execution, force_new=True)
-
-
-async def _show_provider_change_review(target, state, provider_id, patch, review, *, execution, force_new=False):
-    nonce = uuid.uuid4().hex
-    await state.update_data(provider_change={
-        "provider_id": provider_id, "patch": patch, "confirmation": review["confirmation"], "nonce": nonce,
-    })
-    items = [{**item, "amount": format_minor(item["charge_amount_minor"], item["charge_currency"])} for item in review["items"]]
-    visible = {key: value for key, value in review.items() if key != "confirmation"}
-    await render_page(target, "admin_payment_provider_change_review", context={"data": {**visible, "items": items, "nonce": nonce}}, execution=execution, force_new=force_new)
-
-
-@router.callback_query(F.data.startswith("admin_pay_cfg_apply:"))
-async def confirm_provider_change(callback: CallbackQuery, state: FSMContext) -> None:
-    if not can_manage_payments(callback.from_user.id):
-        await _deny(callback)
-        return
-    change = (await state.get_data()).get("provider_change")
-    if not change or change["nonce"] != str(callback.data).partition(":")[2]:
-        await answer_page(callback, "admin_payment_invalid_configuration", show_alert=True)
-        return
-    execution = build_telegram_execution_context(callback)
-    try:
-        result = configure_stock_payment_provider(
-            change["provider_id"], change["patch"], execution=execution, confirmation=change["confirmation"],
-        )
-    except ProviderConfigurationReviewRequired as review:
-        await _show_provider_change_review(callback, state, change["provider_id"], change["patch"], review.review, execution=execution)
-        await callback.answer()
-        return
-    except (ValueError, TypeError):
-        await render_page(callback, "admin_payment_invalid_configuration", execution=execution)
-        await callback.answer()
-        return
-    await state.clear()
-    await render_page(callback, "admin_payment_provider_saved", context={"data": {"provider_id": change["provider_id"], "configured": bool(result["configured"])}}, execution=execution)
-    await callback.answer()
-
-
 @router.callback_query(F.data == "admin_payment_recovery")
 async def admin_payment_recovery(callback: CallbackQuery) -> None:
     if not can_manage_payments(callback.from_user.id):
@@ -521,9 +427,9 @@ async def admin_promo_create(callback: CallbackQuery, state: FSMContext) -> None
     if not can_manage_promotions(callback.from_user.id):
         await _deny(callback)
         return
-    await state.set_state(AdminStates.promo_json)
     await state.update_data(promo_mode="create", promo_id=None)
-    await render_page(callback, "admin_promo_create", execution=build_telegram_execution_context(callback))
+    await start_edit(callback, state, "promo_create", permission="core.promotions.manage",
+                     parent="admin_promos:0", initial=None)
     await callback.answer()
 
 
@@ -536,26 +442,25 @@ async def admin_promo_edit(callback: CallbackQuery, state: FSMContext) -> None:
     if not raw.isdigit() or get_promo_code_admin(int(raw), execution=build_telegram_execution_context(callback)) is None:
         await answer_page(callback, "admin_promo_missing", show_alert=True)
         return
-    await state.set_state(AdminStates.promo_json)
     await state.update_data(promo_mode="edit", promo_id=int(raw))
-    await render_page(callback, "admin_promo_edit", execution=build_telegram_execution_context(callback))
+    await start_edit(callback, state, "promo_edit", permission="core.promotions.manage",
+                     parent=f"admin_promo:{raw}", initial=get_promo_code_admin(int(raw), execution=build_telegram_execution_context(callback)))
     await callback.answer()
 
 
-@router.message(AdminStates.promo_json)
-async def admin_promo_json(message: Message, state: FSMContext) -> None:
+@saves('promo_create', 'promo_edit')
+async def admin_promo_fields(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not can_manage_promotions(message.from_user.id):
         return
     data = await state.get_data()
     execution = build_telegram_execution_context(message)
     try:
-        payload = json.loads(get_message_text_for_storage(message, "plain"))
         if data.get("promo_mode") == "create":
             promo = create_promo_code(payload, execution=execution)
         else:
             promo = update_promo_code(int(data["promo_id"]), payload, execution=execution)
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
-        await render_page(message, "admin_business_invalid_json", execution=execution, force_new=True)
+    except (KeyError, TypeError, ValueError):
+        await render_page(message, "admin_business_invalid_request", execution=execution, force_new=True)
         return
     await state.clear()
     await render_page(message, "admin_promo_saved", context={"data": {"id": int(promo["id"])}}, execution=execution, force_new=True)

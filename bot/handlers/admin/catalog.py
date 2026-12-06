@@ -1,7 +1,6 @@
 """Permission-aware administrator CRUD and first-run catalog wizard."""
 from __future__ import annotations
 
-import json
 import sqlite3
 from typing import Any, Mapping
 
@@ -9,11 +8,12 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.application.context import ExecutionContext
 from bot.services.catalog import (
-    catalog_summary, create_offer, create_product_group, create_product_with_default_offer,
+    catalog_summary, create_offer, create_product_group, create_quick_product,
     generated_catalog_key, get_catalog_group, get_catalog_offer_admin, get_catalog_product,
     list_catalog_admin, normalize_currency, parse_price_minor, set_catalog_enabled, set_catalog_first_run_completed,
     set_offer_archived, set_product_archived, set_product_group_archived,
@@ -179,6 +179,9 @@ async def admin_catalog_choose_group(callback: CallbackQuery, state: FSMContext)
     await state.set_state(AdminStates.admin_menu)
     execution = build_telegram_execution_context(callback)
     groups, _ = list_catalog_admin("groups", execution=execution, locale=execution.locale, include_archived=False, limit=100)
+    if len(groups) == 1:
+        await _ask_product_name(callback, state, groups[0]["id"])
+        return
     await render_page(callback, "admin_catalog_choose_group", execution=execution, context={"data": {
         "items": [{"id": row["id"], "name": row["name"]} for row in groups if not row["is_archived"]]}})
     await callback.answer()
@@ -194,9 +197,13 @@ async def admin_catalog_quick_product(callback: CallbackQuery, state: FSMContext
     if group is None or bool(group["is_archived"]):
         await answer_page(callback, "admin_catalog_group_missing", show_alert=True)
         return
+    await _ask_product_name(callback, state, group["id"])
+
+
+async def _ask_product_name(callback: CallbackQuery, state: FSMContext, group_id: int) -> None:
     await state.set_state(AdminStates.catalog_quick_product_name)
-    await state.update_data(catalog_group_id=int(group["id"]))
-    await render_page(callback, "admin_catalog_quick_product", context={"data": {"group_id": group["id"]}})
+    await state.update_data(catalog_group_id=group_id)
+    await render_page(callback, "admin_catalog_quick_product", context={"data": {"group_id": group_id}})
     await callback.answer()
 
 
@@ -223,26 +230,25 @@ async def admin_catalog_quick_product_price(message: Message, state: FSMContext)
         return
     data = await state.get_data()
     try:
-        price_minor = parse_price_minor(get_message_text_for_storage(message, "plain"))
-        product, _offer = create_product_with_default_offer(
-            execution=build_telegram_execution_context(message), group_id=int(data["catalog_group_id"]),
-            name={"ru": str(data["catalog_product_name"])}, price_minor=price_minor)
+        execution = build_telegram_execution_context(message)
+        product = create_quick_product(execution=execution, group_id=int(data["catalog_group_id"]),
+            name=str(data["catalog_product_name"]), price=get_message_text_for_storage(message, "plain"),
+            idempotency_key=f"telegram-{message.chat.id}-{message.message_id}")
     except (TypeError, ValueError, KeyError, RuntimeError, sqlite3.Error):
         await render_page(message, "admin_catalog_product_create_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)
-    await render_page(message, "admin_catalog_product_created", context={"data": {"id": product["id"]}}, force_new=True)
+    await render_page(message, "admin_catalog_product_created", context={"data": {
+        "id": product["id"], "name": data["catalog_product_name"], "group_id": product["group_id"]}}, force_new=True)
 
 
-async def _start_json_editor(callback: CallbackQuery, state: FSMContext, *, kind: str, item: Mapping[str, Any], create: bool = False) -> None:
-    states = {"group": AdminStates.catalog_group_json, "product": AdminStates.catalog_product_json, "offer": AdminStates.catalog_offer_json}
-    await state.set_state(states[kind])
+async def _start_catalog_editor(callback: CallbackQuery, state: FSMContext, *, kind: str, item: Mapping[str, Any], create: bool = False) -> None:
     await state.update_data(
         catalog_entity_kind=kind, catalog_entity_id=None if create else int(item["id"]),
         catalog_parent_id=int(item["product_id"]) if create and kind == "offer" else None,
         catalog_expected_version=None if create else int(item["version"]))
-    await render_page(callback, "admin_catalog_json_editor", context={"data": {
-        "kind": kind, "kinds": {kind: True}, "create": create}})
+    await start_edit(callback, state, "catalog_" + kind, permission="core.catalog.manage",
+                     parent="admin_catalog", initial=item if not create else None)
 
 
 async def _edit_entity(callback: CallbackQuery, state: FSMContext, kind: str) -> None:
@@ -254,7 +260,7 @@ async def _edit_entity(callback: CallbackQuery, state: FSMContext, kind: str) ->
     if item is None:
         await answer_page(callback, f"admin_catalog_{kind}_missing", show_alert=True)
         return
-    await _start_json_editor(callback, state, kind=kind, item=item)
+    await _start_catalog_editor(callback, state, kind=kind, item=item)
     await callback.answer()
 
 
@@ -283,25 +289,19 @@ async def admin_catalog_offer_add(callback: CallbackQuery, state: FSMContext) ->
     if product is None or bool(product["is_archived"]):
         await answer_page(callback, "admin_catalog_product_missing", show_alert=True)
         return
-    await _start_json_editor(callback, state, kind="offer", item={"product_id": int(product["id"])}, create=True)
+    await _start_catalog_editor(callback, state, kind="offer", item={"product_id": int(product["id"])}, create=True)
     await callback.answer()
 
 
-def _json_payload(message: Message) -> dict[str, Any]:
-    value = json.loads(get_message_text_for_storage(message, "plain"))
-    if not isinstance(value, dict):
-        raise ValueError("json_object_required")
-    return value
-
-
-async def _catalog_json_input(message: Message, state: FSMContext, kind: str) -> None:
+@saves('catalog_group', 'catalog_product', 'catalog_offer')
+async def _catalog_fields_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     data = await state.get_data()
     execution = build_telegram_execution_context(message)
     try:
-        payload = _json_payload(message)
+        kind = data["catalog_entity_kind"]
         item_id = data.get("catalog_entity_id")
         if "price" in payload:
             if "price_minor" in payload:
@@ -332,26 +332,11 @@ async def _catalog_json_input(message: Message, state: FSMContext, kind: str) ->
             item = create_offer(payload, execution=execution)
         else:
             item = update_offer_definition(int(item_id), payload, execution=execution, expected_version=int(expected_version))
-    except (TypeError, ValueError, KeyError, RuntimeError, json.JSONDecodeError, sqlite3.Error):
+    except (TypeError, ValueError, KeyError, RuntimeError, sqlite3.Error):
         await render_page(message, "admin_catalog_save_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)
     await render_page(message, "admin_catalog_saved", context={"data": {"kind": kind, "id": item["id"]}}, force_new=True)
-
-
-@router.message(AdminStates.catalog_group_json)
-async def admin_catalog_group_json(message: Message, state: FSMContext) -> None:
-    await _catalog_json_input(message, state, "group")
-
-
-@router.message(AdminStates.catalog_product_json)
-async def admin_catalog_product_json(message: Message, state: FSMContext) -> None:
-    await _catalog_json_input(message, state, "product")
-
-
-@router.message(AdminStates.catalog_offer_json)
-async def admin_catalog_offer_json(message: Message, state: FSMContext) -> None:
-    await _catalog_json_input(message, state, "offer")
 
 
 @router.callback_query(F.data.startswith("admin_catalog_archive_confirm:"))

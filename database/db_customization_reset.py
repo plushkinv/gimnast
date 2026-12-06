@@ -470,6 +470,7 @@ def reset_customization_database(
             """,
             (
                 ("catalog_enabled", "1"),
+                ("catalog_manual_fulfillment", "0"),
                 ("commerce_price_calculator", "core"),
                 ("catalog_first_run_completed", "0"),
                 ("base_currency", "RUB"),

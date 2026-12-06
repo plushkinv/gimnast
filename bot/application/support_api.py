@@ -28,9 +28,10 @@ class SupportAPI:
         gate(self.execution, 'core.support.manage')
         return self.support_threads(offset=offset, limit=limit, user_id=user_id)
 
-    def support_threads(self, *, offset=0, limit=25, user_id=None) -> Page[SupportThread]:
+    def support_threads(self, *, offset=0, limit=25, user_id=None, public_order_id=None) -> Page[SupportThread]:
         page = _input(Pagination, {'offset': offset, 'limit': limit})
-        rows, count = _business_call(support.list_support_threads, self.execution, user_id=user_id,
+        order_key = _input(RequestKey, public_order_id) if public_order_id is not None else None
+        rows, count = _business_call(support.list_support_threads, self.execution, user_id=user_id, public_order_id=order_key,
                                     **page.model_dump())
         return Page[SupportThread](items=tuple(project(SupportThread, row) for row in rows),
                                    total=count)

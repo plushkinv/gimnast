@@ -5,7 +5,7 @@ The service takes care of the full request cycle:
 process → poll → tool_result → final, as well as local execution of tool_call.
 """
 from __future__ import annotations
-from localization.runtime import ui_text
+from localization.yadreno_admin import agent_text
 
 import asyncio
 import json
@@ -1690,7 +1690,8 @@ async def _execute_sqlite(
             "tables": [],
         }
         try:
-            with sqlite3.connect(path) as conn:
+            from contextlib import closing
+            with closing(sqlite3.connect(path)) as conn, conn:
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA foreign_keys = ON")
                 foreign_keys_row = conn.execute("PRAGMA foreign_keys").fetchone()
@@ -2213,7 +2214,7 @@ async def _poll_until_final(
             if status_code == 204:
                 continue
             if not event:
-                raise YadrenoAdminError(ui_text('runtime.9ac210b01203'))
+                raise YadrenoAdminError(agent_text('runtime.9ac210b01203'))
 
             if event.get("event") == "tool_call":
                 if "request_id" in event and (type(event["request_id"]) is not int or event["request_id"] != request_id):
@@ -2248,7 +2249,7 @@ async def _poll_until_final(
                 elif saved_result is not None:
                     tool_result = saved_result
                 elif not mark_yadreno_admin_tool_call_started(request_id, tool_call_id):
-                    tool_result = interrupted_tool_result(request_id, tool_call_id) or _runtime_tool_failure(ui_text('runtime.6a230a90c255'))
+                    tool_result = interrupted_tool_result(request_id, tool_call_id) or _runtime_tool_failure(agent_text('runtime.6a230a90c255'))
                 else:
                     tool_started_here = True
                 try:
@@ -2313,7 +2314,7 @@ async def _poll_until_final(
                 final_received = True
                 return final
 
-            raise YadrenoAdminError(ui_text('runtime.b6e00e336ce5', p0=f'{event}'))
+            raise YadrenoAdminError(agent_text('runtime.b6e00e336ce5', p0=f'{event}'))
     finally:
         if final_received:
             _clear_active_request(telegram_id, topic_id, request_id)
@@ -2451,7 +2452,7 @@ async def run_dialog(
                 capabilities=payload['capabilities'], destination=destination,
             )
             if not process_data:
-                raise YadrenoAdminError(ui_text('runtime.5c6f1cb09fb5'))
+                raise YadrenoAdminError(agent_text('runtime.5c6f1cb09fb5'))
 
             _validate_specialized_hub_response(process_data, effective_skill_id)
             _raise_for_hub_rejection(process_data, "process request")
@@ -2596,7 +2597,7 @@ async def run_dialog_with_uploads(
                 capabilities=fields['capabilities'].split(','), destination=destination, sources=sources,
             )
             if not upload_data:
-                raise YadrenoAdminError(ui_text('runtime.5f26aa5dc78f'))
+                raise YadrenoAdminError(agent_text('runtime.5f26aa5dc78f'))
 
             _validate_specialized_hub_response(upload_data, effective_skill_id)
             _raise_for_hub_rejection(upload_data, "upload request")
@@ -2654,7 +2655,7 @@ async def resume_active_dialog(
             if not hub_status.resume_allowed:
                 raise YadrenoAdminError(
                     hub_status.response_text
-                    or ui_text('runtime.4439c33e1420')
+                    or agent_text('runtime.4439c33e1420')
                 )
             skill_id = yadreno_admin_skill_id_for_topic(topic_id)
             binding = image_receipts.get_image_binding(hub_images.key_id(api_key), request_id) or {}
@@ -2888,7 +2889,7 @@ async def start_new_chat(
     if get_yadreno_admin_installation_key_id() != installation_key:
         raise YadrenoAdminError('installation key changed during new chat', kind='outcome_unknown')
     if not data:
-        raise YadrenoAdminError(ui_text('runtime.f7472c260b1c'))
+        raise YadrenoAdminError(agent_text('runtime.f7472c260b1c'))
 
     _validate_specialized_hub_response(data, effective_skill_id)
     result = YadrenoAdminNewChatResult(
@@ -2919,7 +2920,7 @@ async def cancel_active_dialog(
     if request_id is None:
         return YadrenoAdminCancelResult(
             status="idle",
-            response_text=ui_text('runtime.f3c5dba7b42e'),
+            response_text=agent_text('runtime.f3c5dba7b42e'),
         )
 
     local_diag = get_local_tool_diagnostics(request_id, topic_id)
@@ -3062,7 +3063,10 @@ async def recover_active_dialogs_on_startup(bot: Any) -> None:
     except YadrenoAdminError as error:
         if error.kind != "configuration":
             raise
-        from bot.utils.background_page_delivery import send_background_page
+        from bot.adapters.telegram.context import build_telegram_execution_context
+        from bot.utils.admin import can_use_yadreno_admin
+        from bot.utils.text import send_media_or_text
+        from bot.utils.yadreno_admin_pages import prepare_screen
         from bot.utils.yadreno_admin_pages import yadreno_page_data
 
         for telegram_id in sorted({
@@ -3070,11 +3074,12 @@ async def recover_active_dialogs_on_startup(bot: Any) -> None:
             for item in active_requests
         }):
             try:
-                await send_background_page(
-                    bot, telegram_id=telegram_id, request_id=f"yaa:configuration:{telegram_id}",
-                    page_key="yaa_error_configuration",
-                    context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, controls="chat")},
-                )
+                if not can_use_yadreno_admin(telegram_id):
+                    continue
+                execution = build_telegram_execution_context(telegram_id=telegram_id, request_id=f"yaa:configuration:{telegram_id}")
+                screen = prepare_screen("yaa_error_configuration", execution=execution,
+                                        context={"data": yadreno_page_data(controls="chat")})
+                await send_media_or_text(bot, chat_id=telegram_id, text=screen.text, reply_markup=screen.reply_markup)
             except Exception as delivery_error:
                 logger.warning(
                     "Yadreno Admin configuration notice delivery failed: "

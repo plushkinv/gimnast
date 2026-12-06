@@ -121,3 +121,20 @@ def is_telegram_bot_start_link(
 
     start_values = parse_qs(parsed.query, keep_blank_values=True).get("start") or []
     return any(start_value.startswith(start_prefix) for start_value in start_values)
+
+
+def is_allowed_button_url(url: str) -> bool:
+    """Allows only safe URL button schemes after wildcarding."""
+    from urllib.parse import urlparse
+
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme not in {'http', 'https', 'tg'}:
+        return False
+    if parsed.scheme in {'http', 'https'} and not parsed.netloc:
+        return False
+    if parsed.scheme == 'tg' and (not url.startswith('tg://') or not parsed.netloc):
+        return False
+    return True

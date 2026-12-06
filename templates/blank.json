@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "blank",
-  "version": "1",
+  "version": "2",
   "web": {
     "builtin": "blank"
   },
@@ -64,6 +64,11 @@
     {
       "operation": "setting.set",
       "key": "catalog_enabled",
+      "value": false
+    },
+    {
+      "operation": "setting.set",
+      "key": "catalog_manual_fulfillment",
       "value": false
     }
   ]

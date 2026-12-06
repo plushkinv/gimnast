@@ -1,12 +1,12 @@
 """Telegram inventory administration through the shared Business API."""
 
-import json
 import uuid
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.application.api import BusinessAPI, BusinessError
@@ -63,18 +63,18 @@ async def stock_edit(callback: CallbackQuery, state: FSMContext):
     except (BusinessError, PermissionError) as exc:
         await _failed(callback, exc.code if isinstance(exc, BusinessError) else "forbidden")
         return
-    await state.set_state(AdminStates.inventory_json)
     await state.update_data(inventory_edit={"offer_id": stock.offer_id, "expected_version": stock.version,
         "idempotency_key": uuid.uuid4().hex})
-    await render_page(callback, "admin_stock_edit", context={"data": stock.model_dump()})
+    await start_edit(callback, state, "stock", permission="core.catalog.manage",
+                     parent=f"admin_stock:{stock.offer_id}", initial=stock.model_dump())
     await callback.answer()
 
 
-@router.message(AdminStates.inventory_json)
-async def stock_input(message: Message, state: FSMContext):
+@saves('stock')
+async def stock_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     try:
         request = (await state.get_data())["inventory_edit"]
-        patch = json.loads(get_message_text_for_storage(message, "plain"))
+        patch = payload
         if not isinstance(patch, dict) or set(patch) != {"enabled", "on_hand", "reason"}:
             raise BusinessError("invalid_request")
         result = _api(message).update_offer_stock(**request, **patch)

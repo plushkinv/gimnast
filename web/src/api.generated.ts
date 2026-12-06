@@ -710,6 +710,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/catalog/quick-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Publish a product and its default offer in one seller submission. */
+        post: operations["catalog.admin_api_quick_product.post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/catalog/settings": {
         parameters: {
             query?: never;
@@ -1402,6 +1419,23 @@ export interface paths {
         options?: never;
         /** @description Read linked forms with both Order and domain permissions. */
         head: operations["orders.history_forms.head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{public_order_id}/fulfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mark the order's waiting manual deliveries fulfilled. */
+        post: operations["orders.admin_api_fulfill_manual.post"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -3916,6 +3950,11 @@ export interface components {
         };
         /** CartSnapshot */
         CartSnapshot: {
+            /**
+             * Checkout Issue
+             * @default null
+             */
+            checkout_issue?: ("unavailable" | "mixed_currency") | null;
             /** Checkout Public Order Id */
             checkout_public_order_id: string | null;
             /** Checkout Status */
@@ -5337,6 +5376,11 @@ export interface components {
             price_minor: number;
             /** Product Id */
             product_id: number;
+            /**
+             * Product Name
+             * @default
+             */
+            product_name?: string;
             /** Purchase Limit */
             purchase_limit: number | null;
             /**
@@ -5406,6 +5450,11 @@ export interface components {
         };
         /** OrderSnapshot */
         OrderSnapshot: {
+            /**
+             * Can Fulfill Manually
+             * @default false
+             */
+            can_fulfill_manually?: boolean;
             /** Checkout Completed At */
             checkout_completed_at: string | null;
             /** Checkout Status */
@@ -5951,10 +6000,30 @@ export interface components {
              * @default null
              */
             media_url?: string | null;
+            /**
+             * Min Price Minor
+             * @default null
+             */
+            min_price_minor?: number | null;
             /** Name */
             name: string;
+            /**
+             * Price Currency
+             * @default null
+             */
+            price_currency?: string | null;
+            /**
+             * Price Varies
+             * @default false
+             */
+            price_varies?: boolean;
             /** Short Description */
             short_description: string;
+            /**
+             * Sold Out
+             * @default false
+             */
+            sold_out?: boolean;
         };
         /** PromoInput */
         PromoInput: {
@@ -6182,6 +6251,17 @@ export interface components {
              * @enum {string}
              */
             resource_type?: "user" | "telegram_resource" | "bounded";
+        };
+        /** QuickProduct */
+        QuickProduct: {
+            /** Group Id */
+            group_id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: string;
         };
         /** QuotaAudienceFilter */
         QuotaAudienceFilter: {
@@ -6611,6 +6691,11 @@ export interface components {
             editor_allowed: boolean;
             /** Language */
             readonly language?: string;
+            /**
+             * Telegram Bot Url
+             * @default null
+             */
+            telegram_bot_url?: string | null;
         };
         /** SetCartItem */
         SetCartItem: {
@@ -15294,6 +15379,119 @@ export interface operations {
             };
         };
     };
+    "catalog.admin_api_quick_product.post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickProduct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductAdmin"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     "catalog.admin_api_settings.get": {
         parameters: {
             query?: never;
@@ -23197,6 +23395,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_FormSessionEntry"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bounded error code; no submitted values or internal exception text. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "orders.admin_api_fulfill_manual.post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSnapshot"];
                 };
             };
             /** @description Bounded error code; no submitted values or internal exception text. */
@@ -42337,6 +42650,7 @@ export interface operations {
     "support.list.get": {
         parameters: {
             query?: {
+                public_order_id?: string | null;
                 offset?: number;
                 limit?: number;
             };
@@ -42562,6 +42876,7 @@ export interface operations {
     "support.list.head": {
         parameters: {
             query?: {
+                public_order_id?: string | null;
                 offset?: number;
                 limit?: number;
             };

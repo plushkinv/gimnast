@@ -130,6 +130,10 @@ class GroupSnapshot(PublicModel):
 
 
 class ProductSnapshot(PublicModel):
+    sold_out: bool = False
+    min_price_minor: int | None = None
+    price_currency: str | None = None
+    price_varies: bool = False
     id: int
     group_id: int
     key: str
@@ -141,6 +145,7 @@ class ProductSnapshot(PublicModel):
 
 
 class OfferSnapshot(PublicModel):
+    product_name: str = ""
     id: int
     product_id: int
     group_id: int
@@ -216,6 +221,7 @@ class CartItemSnapshot(PublicModel):
 
 
 class CartSnapshot(PublicModel):
+    checkout_issue: Literal["unavailable", "mixed_currency"] | None = None
     checkout_public_order_id: str | None
     checkout_status: str | None
     version: int
@@ -248,6 +254,7 @@ class OrderItemSnapshot(PublicModel):
 
 
 class OrderSnapshot(PublicModel):
+    can_fulfill_manually: bool = False
     public_order_id: str
     user_id: int
     items: tuple[OrderItemSnapshot, ...]

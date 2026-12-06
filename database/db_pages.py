@@ -107,21 +107,6 @@ def resolve_page_variant(
         return _resolve_variant(conn, page_key, locales, normalized_variant)
 
 
-def get_admin_navigation_buttons(locale: str) -> list[dict[str, Any]]:
-    """Read the fixed menu from its localized stock variant and repair altered defaults."""
-    from .stock_pages import get_stock_pages
-
-    key = "admin_navigation_footer"
-    variant = resolve_page_variant(key, locales=(locale,))
-    language = variant["locale"] if variant else get_installation_locale()
-    stock = next(page for page in get_stock_pages(language) if page["page_key"] == key)
-    expected = json.dumps(stock["buttons"], ensure_ascii=False)
-    if variant is None or variant["buttons_default"] != expected:
-        upsert_page_defaults(key, stock["text"], None, expected, locale=language)
-        variant = get_page_variant(key, locale=language, include_disabled=True)
-    return json.loads(variant["buttons_default"])
-
-
 def get_stored_ui_phrase(page_key: str, *, locale: str | None = None) -> str | None:
     """Read a small UI phrase; only an uninitialized database returns ``None``."""
     from .db_installation_inspection import installation_inspection_database
@@ -252,8 +237,6 @@ def apply_page_custom_patch(
     expected_text: object = _UNSET,
 ) -> bool:
     """Atomically update a variant and shared page access metadata."""
-    if page_key == "admin_navigation_footer":
-        raise ValueError("the administrator navigation footer is fixed")
     normalized = normalize_page_custom_patch(patch)
     normalized_variant = _normalize_variant_key(variant_key)
     page_key = str(page_key)
@@ -307,8 +290,6 @@ def update_page_flow(
     access_policy: object = _UNSET,
 ) -> None:
     """Update page-level guards/hooks, which are shared by all variants."""
-    if page_key == "admin_navigation_footer":
-        raise ValueError("the administrator navigation footer is fixed")
     updates: list[str] = []
     params: list[Any] = []
     if guard_names is not None:
@@ -424,7 +405,6 @@ __all__ = [
     "PAGE_MEDIA_TYPES",
     "apply_page_custom_patch",
     "create_custom_page",
-    "get_admin_navigation_buttons",
     "get_page",
     "get_page_keys",
     "get_page_variant",

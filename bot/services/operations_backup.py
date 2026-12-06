@@ -107,6 +107,16 @@ def create_operations_backup(
     if archive_path.exists():
         raise FileExistsError(f"Backup archive already exists: {archive_path}")
 
+    issued = managed_root / ".issued"
+    _ensure_inside(issued, managed_root)
+    if issued.is_symlink():
+        raise ValueError("invalid backup receipt directory")
+    issued.mkdir(mode=0o700, exist_ok=True)
+    receipt_path = issued / (archive_path.name + ".sha256")
+    # Claim the timestamp before starting either the scheduled or manual snapshot.
+    with receipt_path.open("x", encoding="ascii"):
+        pass
+
     extension_entries: list[tuple[Path, Path]] = []
     try:
         backup_bot_database_to(temporary_database, backup_root=managed_root)
@@ -142,14 +152,15 @@ def create_operations_backup(
             manifest['python'] = backup_python(Path(temporary), root)
             write_platform_archive(temporary_archive, temporary_database, extension_entries, manifest,
                                    extra_entries=[(Path(temporary) / ARCHIVE, ARCHIVE), (Path(temporary) / PYTHON_ARCHIVE, PYTHON_ARCHIVE)])
+        with receipt_path.open("w", encoding="ascii") as receipt:
+            receipt.write(_sha256(temporary_archive))
+            receipt.flush()
+            os.fsync(receipt.fileno())
+        temporary_archive.chmod(0o600)
         os.replace(temporary_archive, archive_path)
-        try:
-            archive_path.chmod(0o600)
-        except OSError:
-            pass
         return archive_path
     except Exception:
-        archive_path.unlink(missing_ok=True)
+        receipt_path.unlink(missing_ok=True)
         raise
     finally:
         temporary_database.unlink(missing_ok=True)

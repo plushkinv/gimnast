@@ -7,6 +7,7 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 
 from bot.services.catalog import (
+    format_price_minor,
     get_catalog_group,
     get_catalog_offer,
     get_catalog_product,
@@ -16,6 +17,7 @@ from bot.services.catalog import (
     normalize_catalog_key,
 )
 from bot.adapters.telegram.locale import resolve_telegram_locale_context as resolve_locale_context
+from bot.utils.admin import can_manage_catalog
 from bot.utils.page_renderer import render_page
 from bot.utils.user_pages import pagination_data
 from database.requests import get_setting
@@ -63,6 +65,7 @@ async def show_catalog(
         await render_page(
             target,
             "catalog_empty",
+            context={"data": {"can_manage_catalog": can_manage_catalog(target.from_user.id)}},
             force_new=force_new,
         )
         return
@@ -110,13 +113,23 @@ async def show_catalog_group(
     if total == 0:
         await render_page(target, "catalog_unavailable", force_new=force_new)
         return
+    for item in products:
+        label_space = 45 if item.get("sold_out") else 64
+        if item.get("price_currency"):
+            price = format_price_minor(item["min_price_minor"], item["price_currency"])
+            item["display_price"] = price
+            # Reserve the separator and the longest stock translation of "from ".
+            label_space -= len(price) + 3 + (5 if item.get("price_varies") else 0)
+        name = " ".join(str(item["name"]).split())
+        limit = max(1, label_space)
+        item["name_short"] = name if len(name) <= limit else name[:limit - 1].rstrip() + "…"
     _groups, group_total = list_catalog_groups(locale=locale, limit=1)
     await render_page(
         target,
         "catalog_products",
         context={
             "product_group": group["name"],
-            "data": {"group_id": int(group_id), "products": [{**item, "name_short": " ".join(str(item["name"]).split())[:64]} for item in products],
+            "data": {"group_id": int(group_id), "products": products,
                      **pagination_data(safe_page, total, CATALOG_PAGE_SIZE)},
         },
         visibility={"catalog_root": group_total > 1},
@@ -163,14 +176,21 @@ async def show_catalog_product(
     common = {
         "product": product,
         "product_group": product.get("group_name"),
-        "data": {"product_id": int(product_id), "offers": [
-            {**item, "name_short": " ".join(str(item["name"]).split())[:max(1, 61 - len(str(item["price"])))],}
-            for item in offers],
-                 **pagination_data(safe_page, total, CATALOG_PAGE_SIZE)},
+        "data": {
+            "product_id": int(product_id), "group_id": product["group_id"],
+            "description": product.get("full_description") or product.get("short_description"),
+            "offers": [
+                {**item, "name_short": " ".join(str(item["name"]).split())[:max(1, 61 - len(str(item["price"])))]}
+                for item in offers
+            ],
+            **pagination_data(safe_page, total, CATALOG_PAGE_SIZE),
+        },
     }
     if total == 1 and offers:
         common["offer"] = offers[0]
         common["data"]["offer"] = offers[0]
+        common["data"]["variant"] = offers[0]["name"] if offers[0]["name"] != product["name"] else ""
+        common["data"]["sold_out"] = offers[0].get("stock_enabled") and offers[0].get("available_quantity") == 0
         page_key = "catalog_product_single_offer"
     else:
         page_key = "catalog_product"
@@ -215,7 +235,9 @@ async def show_catalog_offer(
     await render_page(
         target,
         "catalog_offer",
-        context={"product": product, "offer": offer},
+        context={"product": product, "offer": offer, "data": {"product_id": offer["product_id"], "offer": offer,
+                 "direct_link": allow_hidden, "from_product": not allow_hidden,
+                 "sold_out": offer.get("stock_enabled") and offer.get("available_quantity") == 0}},
         force_new=force_new,
         media_policy="runtime",
         runtime_media=offer.get("product_media_file_id"),

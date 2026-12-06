@@ -285,6 +285,12 @@ class ExtensionBusinessAPI(ApplicationReads):
         from bot.application.api import BusinessAPI
         return BusinessAPI(require_execution()).create_catalog_product(**values)
 
+    def create_quick_product(self, **values):
+        require_capability('commerce.manage', extension_id=self.extension_id)
+        ensure_mutation_allowed('commerce.create_quick_product')
+        from bot.application.api import BusinessAPI
+        return BusinessAPI(require_execution()).create_quick_product(**values)
+
     def update_catalog_product(self, product_id, **values):
         require_capability('commerce.manage', extension_id=self.extension_id)
         ensure_mutation_allowed('commerce.update_catalog_product')
@@ -326,6 +332,12 @@ class ExtensionBusinessAPI(ApplicationReads):
         ensure_mutation_allowed('commerce.set_catalog_settings')
         from bot.application.api import BusinessAPI
         return BusinessAPI(require_execution()).set_catalog_settings(**values)
+
+    async def finish_manual_order(self, public_order_id):
+        require_capability('commerce.manage', extension_id=self.extension_id)
+        ensure_mutation_allowed('commerce.finish_manual_order')
+        from bot.application.api import BusinessAPI
+        return await BusinessAPI(require_execution()).finish_manual_order(public_order_id)
 
     def admin_cancel_order(self, public_order_id):
         require_capability('commerce.manage', extension_id=self.extension_id)

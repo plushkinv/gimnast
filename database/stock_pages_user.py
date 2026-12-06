@@ -233,7 +233,8 @@ def build_pages(locale: str):
                 stock_text('stock.user.d93785b37a93', locale)
             ),
             "buttons": [
-                _button("setup", stock_text('stock.user.e259977236d3', locale), "callback", "admin_catalog_wizard", 0, when="can_manage_catalog"),
+                _button("setup", stock_text("shop.first_product", locale), "callback", "admin_catalog_choose_group", 0,
+                        access_policy={"permissions": "core.catalog.manage"}),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 100),
             ],
         },
@@ -256,21 +257,22 @@ def build_pages(locale: str):
             "page_key": "catalog_products",
             "text": stock_text('stock.user.e0bb6660e4dc', locale),
             "buttons": [
-                _button("catalog_products", "{{item.name_short}}", "callback", "catalog_product:{{item.id}}", 0, repeat="products"),
+                _button("catalog_products", stock_text("shop.catalog_price", locale), "callback", "catalog_product:{{item.id}}", 0, repeat="products"),
                 _button("previous", stock_text('stock.user.0ea5d3b0ea95', locale), "callback", "catalog_group:{{group_id}}:{{previous_page}}", 90, when="has_previous"),
                 _button("next", stock_text('stock.user.ba6fe5afcd17', locale), "callback", "catalog_group:{{group_id}}:{{next_page}}", 90, 1, when="has_next"),
+                _button("cart", stock_text('stock.user.ec1808413ddc', locale), "internal", "cmd_cart", 95),
                 _button("catalog_root", stock_text('stock.user.8057153423e3', locale), "internal", "cmd_catalog", 100),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],
         },
         {
             "page_key": "catalog_product",
-            "text": "🛍 <b>%product%</b>\n\n%product(field=full_description)%",
+            "text": "<b>%product%</b>{{#description}}\n{{description}}{{/description}}",
             "buttons": [
                 _button("catalog_offers", "{{item.name_short}} · {{item.price}}", "callback", "catalog_offer:{{item.id}}", 0, repeat="offers"),
                 _button("previous", stock_text('stock.user.0ea5d3b0ea95', locale), "callback", "catalog_product:{{product_id}}:{{previous_page}}", 90, when="has_previous"),
                 _button("next", stock_text('stock.user.ba6fe5afcd17', locale), "callback", "catalog_product:{{product_id}}:{{next_page}}", 90, 1, when="has_next"),
-                _button("catalog_root", stock_text('stock.user.b353adf597d3', locale), "internal", "cmd_catalog", 100),
+                _button("catalog_root", stock_text('stock.user.b353adf597d3', locale), "callback", "catalog_group:{{group_id}}:0", 100),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],
         },
@@ -280,10 +282,10 @@ def build_pages(locale: str):
                 stock_text('stock.user.c95844b4141d', locale)
             ),
             "buttons": [
-                _button("btn_catalog_buy", stock_text('stock.user.364dcb8aa7c8', locale), "system", "", 0),
-                _button("btn_cart_add", stock_text('stock.user.4a252fb127a9', locale), "system", "", 1),
+                _button("btn_cart_add", stock_text('stock.user.4a252fb127a9', locale), "system", "", 0, color="primary"),
+                _button("btn_catalog_buy", stock_text('stock.user.364dcb8aa7c8', locale), "system", "", 1),
                 _button("cart", stock_text('stock.user.ec1808413ddc', locale), "internal", "cmd_cart", 2),
-                _button("catalog_root", stock_text('stock.user.b353adf597d3', locale), "internal", "cmd_catalog", 100),
+                _button("catalog_root", stock_text('stock.user.b353adf597d3', locale), "callback", "catalog_group:{{group_id}}:0", 100),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],
         },
@@ -293,10 +295,11 @@ def build_pages(locale: str):
                 stock_text('stock.user.de5afb8a2ddd', locale)
             ),
             "buttons": [
-                _button("btn_catalog_buy", stock_text('stock.user.364dcb8aa7c8', locale), "system", "", 0),
-                _button("btn_cart_add", stock_text('stock.user.4a252fb127a9', locale), "system", "", 1),
+                _button("btn_cart_add", stock_text('stock.user.4a252fb127a9', locale), "system", "", 0, color="primary"),
+                _button("btn_catalog_buy", stock_text('stock.user.364dcb8aa7c8', locale), "system", "", 1),
                 _button("cart", stock_text('stock.user.ec1808413ddc', locale), "internal", "cmd_cart", 2),
-                _button("catalog_root", stock_text('stock.user.b353adf597d3', locale), "internal", "cmd_catalog", 100),
+                _button("catalog_root", stock_text('shop.back_product', locale), "callback", "catalog_product:{{product_id}}", 100, when="from_product"),
+                _button("catalog_home", stock_text('stock.user.b353adf597d3', locale), "internal", "cmd_catalog", 100, when="direct_link"),
                 _button("home", stock_text('stock.user.9113e1f07642', locale), "internal", "cmd_start", 101),
             ],
         },
@@ -375,6 +378,8 @@ def build_pages(locale: str):
             ),
             "buttons": [
                 _button("btn_payment_switch", stock_text('stock.user.fbf0c1785fc0', locale), "system", "", 0),
+                _button("providers", stock_text("shop.providers", locale), "callback", "admin_payment_providers", 0, when="error.no_methods",
+                        access_policy={"permissions": "core.payments.manage"}),
                 _button("btn_order_detail", stock_text('stock.user.2d568b0b1338', locale), "system", "", 1),
             ],
         },
@@ -765,15 +770,24 @@ def build_pages(locale: str):
     STOCK_PAGES += (
         {"page_key": "cart", "text": stock_text('stock.user.76598470a7c9', locale),
          "buttons": [
-             _button("minus", "− {{item.name}}", "callback", "{{item.decrease}}", 0, repeat="items", when="item.can_decrease"),
-             _button("plus", "+ {{item.name}}", "callback", "{{item.increase}}", 20, repeat="items", when="item.can_increase"),
-             _button("remove", stock_text('stock.user.504aec9d615c', locale), "callback", "{{item.remove}}", 40, repeat="items"),
-             _button("checkout", stock_text('stock.user.3b853f94a6cb', locale), "callback", "{{checkout}}", 60, when="has_items"),
-             _button("clear", stock_text('stock.user.8986af2ea000', locale), "callback", "{{clear}}", 61, when="has_items"),
+             _button("checkout", stock_text('stock.user.3b853f94a6cb', locale), "callback", "{{checkout}}", 0, when="can_checkout", color="primary"),
+             _button("order", stock_text('shop.open_order', locale), "callback", "order_continue:{{previous_order}}", 0, when="previous_order", color="primary"),
+             _button("edit", stock_text('shop.edit_cart_item', locale), "callback", "cart_item:{{item.id}}", 10, repeat="items"),
              _button("previous", stock_text('stock.user.1a9fb1f3cf8e', locale), "callback", "cart_page:{{previous_page}}", 80, when="has_previous"),
              _button("next", stock_text('stock.user.dc9450d2c273', locale), "callback", "cart_page:{{next_page}}", 81, when="has_next"),
-             _button("catalog", stock_text('stock.user.d617b2c9a909', locale), "internal", "cmd_catalog", 90),
-             _button("orders", stock_text('stock.user.13fac71919ff', locale), "internal", "cmd_orders", 91)]},
+             _button("catalog", stock_text('shop.continue_shopping', locale), "internal", "cmd_catalog", 90),
+             _button("orders", stock_text('stock.user.13fac71919ff', locale), "internal", "cmd_orders", 91),
+             _button("clear", stock_text("stock.user.8986af2ea000", locale), "callback", "cart_clear_prompt", 99, when="can_clear")]},
+        {"page_key": "cart_item", "text": stock_text("shop.cart_item", locale),
+         "buttons": [
+             _button("minus", "−1", "callback", "{{decrease}}", 0, when="can_decrease"),
+             _button("plus", "+1", "callback", "{{increase}}", 0, 1, when="can_increase"),
+             _button("remove", stock_text("shop.remove_item", locale), "callback", "{{remove}}", 1),
+             _button("back", stock_text("shop.back_cart", locale), "callback", "cart_page:{{page}}", 2)]},
+        {"page_key": "cart_confirm_clear", "text": stock_text("shop.clear_cart_question", locale),
+         "buttons": [
+             _button("back", stock_text("shop.keep_items", locale), "internal", "cmd_cart", 0),
+             _button("clear", stock_text("stock.user.8986af2ea000", locale), "callback", "{{clear}}", 1, color="danger")]},
         {"page_key": "cart_changed", "text": stock_text('stock.user.5e9a1366c727', locale), "buttons": []},
     )
 

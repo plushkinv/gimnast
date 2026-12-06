@@ -7,6 +7,7 @@ from bot.services.locale import installation_locale
 import hashlib
 import json
 import re
+import sqlite3
 import uuid
 from typing import Any, Mapping
 
@@ -609,7 +610,7 @@ def create_product_with_default_offer(
         "price_minor": validate_minor(normalize_integer(price_minor, field="price_minor")),
         "currency": normalize_currency(currency),
         "purchase_limit": None,
-        "quantity_mode": "single",
+        "quantity_mode": "workflow" if get_setting("catalog_manual_fulfillment", "0") == "1" else "single",
         "pre_payment_form_revision_id": None,
         "fulfillment_workflow_revision_id": None,
         "access_config_json": "{}",
@@ -619,6 +620,29 @@ def create_product_with_default_offer(
     }
     product, offer = create_product_with_offer_records(product_record, offer_record)
     return _hydrate_localized(product, None), _hydrate_localized(offer, None)
+
+
+def create_quick_product(*, execution: ExecutionContext, group_id: int, name: str, price: str,
+                         idempotency_key: str) -> dict[str, Any]:
+    """Retry the same seller submission against one atomic product-and-offer pair."""
+    require_permission(execution.require_actor(), "core.catalog.manage")
+    locale = execution.locale or installation_locale()
+    amount = parse_price_minor(price)
+    key = hashlib.sha256(f"{execution.actor_id}:{idempotency_key}".encode()).hexdigest()[:40]
+    product_key, offer_key = "product_" + key, "offer_" + key
+    try:
+        product, _ = create_product_with_default_offer(execution=execution, group_id=group_id,
+            name={locale: name.strip()}, price_minor=amount, product_key=product_key, offer_key=offer_key)
+        return product
+    except sqlite3.IntegrityError:
+        product = get_product_by_key_record(product_key)
+        offer = get_offer_by_key_record(offer_key)
+        if not product or not offer or offer["product_id"] != product["id"]:
+            raise
+        if (product["group_id"] != group_id or json.loads(product["name_json"]).get(locale) != name.strip()
+                or offer["price_minor"] != amount):
+            raise ValueError("the product submission was already used for different values")
+        return _hydrate_localized(product, locale)
 
 
 def catalog_is_available() -> bool:
@@ -744,6 +768,12 @@ def build_offer_snapshot(
             "access_config": access_config,
         },
     }
+    if row.get("fulfillment_workflow_revision_id") is None and get_setting("catalog_manual_fulfillment", "0") == "1":
+        from bot.services.fulfillment_templates import shop_manual_workflow
+        workflow = shop_manual_workflow()
+        if not workflow or workflow["status"] != "active" or not workflow["active_revision_id"]:
+            raise ValueError("shop manual fulfillment is unavailable")
+        snapshot["offer"]["fulfillment_workflow_revision_id"] = workflow["active_revision_id"]
     encoded = json.dumps(
         snapshot,
         ensure_ascii=False,
@@ -819,7 +849,7 @@ def get_catalog_group_by_key(
 
 
 def get_catalog_product(product_id: int, *, locale: object | None = None) -> dict[str, Any] | None:
-    row = get_product_record(int(product_id))
+    row = get_product_record(int(product_id), storefront_prices=True)
     return _hydrate_localized(row, locale) if row else None
 
 

@@ -523,9 +523,11 @@ write_config() {
 
     cp "$INSTALL_DIR/config.py.example" "$INSTALL_DIR/config.py"
 
-    sed -i "s|\"ВАШ_ТОКЕН_БОТА\"|\"$BOT_TOKEN\"|g" "$INSTALL_DIR/config.py"
-    sed -i "s|12345678|$ADMIN_ID|g" "$INSTALL_DIR/config.py"
-    sed -i "s|^INSTALLATION_LANGUAGE = .*|INSTALLATION_LANGUAGE = \"$INSTALL_LANGUAGE\"|" "$INSTALL_DIR/config.py"
+    sed -i \
+        -e "s|^BOT_TOKEN = .*|BOT_TOKEN = \"$BOT_TOKEN\"|" \
+        -e "s|^ADMIN_IDS = .*|ADMIN_IDS = [$ADMIN_ID]|" \
+        -e "s|^INSTALLATION_LANGUAGE = .*|INSTALLATION_LANGUAGE = \"$INSTALL_LANGUAGE\"|" \
+        "$INSTALL_DIR/config.py"
 
     print_ok "$(installer_text installer.ce6e4b064b00)"
 }

@@ -1,3 +1,4 @@
 # Release manifest hashes must remain stable across Windows and Linux checkouts.
 /web/** text=auto eol=lf
+/templates/*.json text eol=lf
 /install.sh text eol=lf

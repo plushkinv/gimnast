@@ -24,12 +24,17 @@ async def _render_main_page(target, *, force_new: bool = False) -> bool:
     user_id = int(target.from_user.id)
     execution = build_telegram_execution_context(target)
     from bot.services.authorization import actor_has_permission
-    from bot.services.bot_templates import setup_completed
+    from bot.services.bot_templates import setup_completed, template_installation_status, template_status_page
 
-    if not setup_completed() and actor_has_permission(execution.actor_id, "core.admin.access"):
-        from bot.handlers.admin.bot_templates import show_bot_templates
-
-        return await show_bot_templates(target, execution=execution, force_new=force_new) is not None
+    if actor_has_permission(execution.actor_id, "core.admin.access"):
+        completed = setup_completed()
+        progress = template_installation_status()
+        if progress and (progress["state"] == "pending" or (not completed and progress["state"] == "failed")):
+            page, data = template_status_page(progress)
+            return await render_page(target, page, context={"data": data}, execution=execution, force_new=force_new) is not None
+        if not completed:
+            from bot.handlers.admin.bot_templates import show_bot_templates
+            return await show_bot_templates(target, execution=execution, force_new=force_new) is not None
     from bot.adapters.telegram.forms import find_open_form_session
 
     message = target.message if isinstance(target, CallbackQuery) else target
@@ -50,6 +55,8 @@ async def _render_main_page(target, *, force_new: bool = False) -> bool:
         context={"telegram_id": user_id, "data": {
             "has_open_form": open_form is not None,
             "can_admin": can_open_admin_landing(execution=execution),
+            "can_customize": actor_has_permission(execution.actor_id, "core.admin.access")
+                            and actor_has_permission(execution.actor_id, "core.customization.manage"),
         }},
         force_new=force_new,
         execution=execution,
@@ -70,6 +77,21 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
         return
     await state.clear()
     if command.args:
+        if command.args == "shop_providers":
+            from bot.handlers.admin.payment_setup import show_provider_list
+            await show_provider_list(message, force_new=True)
+            return
+        if command.args.startswith("bill1-"):
+            from bot.handlers.user.orders import show_payment_deep_link
+            from bot.services.seller_payment import confirm_seller_return
+            execution = build_telegram_execution_context(message)
+            try:
+                intent = await confirm_seller_return(command.args, execution=execution)
+            except (ValueError, PermissionError):
+                await render_page(message, "system_invalid_request", execution=execution, force_new=True)
+                return
+            await show_payment_deep_link(message, "payment_" + intent, force_new=True)
+            return
         from bot.handlers.user.referrals import bind_referral_deep_link
 
         if await bind_referral_deep_link(message, command.args):

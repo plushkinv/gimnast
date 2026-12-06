@@ -19,6 +19,7 @@ from aiogram.filters import Command
 from config import GITHUB_REPO_URL
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.utils.page_renderer import render_page
+from bot.utils.yadreno_admin_pages import render_screen
 from bot.utils.datetime_format import format_datetime_for_display
 from bot.application.context import ExecutionContext
 from bot.adapters.telegram.context import build_telegram_execution_context
@@ -75,7 +76,7 @@ router = Router()
 def _can_open_bot_settings(telegram_id: int) -> bool:
     return any(
         check(telegram_id)
-        for check in (is_admin, can_manage_updates, can_customize, can_view_system)
+        for check in (can_use_yadreno_admin, is_admin, can_manage_updates, can_customize, can_view_system, can_manage_extensions)
     )
 
 
@@ -139,9 +140,13 @@ async def _render_extensions_diagnostics_screen(target) -> None:
     """Project bounded diagnostics into the editable administrator page."""
     from bot.utils.custom_extensions import get_custom_extensions_diagnostics
 
+    from bot.services.installation_build import is_core_changes_allowed
+
+    data = _extensions_diagnostics_data(get_custom_extensions_diagnostics())
+    data["core_changes_allowed"] = is_core_changes_allowed()
     await render_page(
         target, "admin_extensions_diagnostics",
-        context={"data": _extensions_diagnostics_data(get_custom_extensions_diagnostics())},
+        context={"data": data},
         execution=build_telegram_execution_context(target),
     )
 
@@ -1878,7 +1883,7 @@ async def send_log_to_yadreno_admin(callback: CallbackQuery, state: FSMContext):
     api_key = get_yadreno_admin_api_key()
     if not api_key:
         await callback.answer()
-        await render_page(callback, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution)
+        await render_screen(callback, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution)
         return
 
     log_path = Path("logs/bot.log")
@@ -1896,7 +1901,7 @@ async def send_log_to_yadreno_admin(callback: CallbackQuery, state: FSMContext):
     )
 
     await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)
-    status_message = await render_page(callback, "yaa_log_upload", context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)}, execution=execution)
+    status_message = await render_screen(callback, "yaa_log_upload", context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)}, execution=execution)
 
     progress = _YadrenoProgressRenderer(
         status_message or callback.message,

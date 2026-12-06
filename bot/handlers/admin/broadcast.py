@@ -1,13 +1,13 @@
 """Telegram administration for broadcast messages and native polls."""
 from __future__ import annotations
 
-import json
 import logging
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.application.context import ExecutionContext
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
@@ -94,20 +94,18 @@ async def broadcast_edit_audience(callback: CallbackQuery, state: FSMContext):
     if is_broadcast_in_progress():
         await answer_page(callback, "broadcast_audience_locked", show_alert=True)
         return
-    await state.set_state(AdminStates.broadcast_audience_json)
-    await render_page(callback, "broadcast_edit_audience", context={"data": {
-        "configuration": json.dumps(get_broadcast_audience_contract(), ensure_ascii=False, indent=2)}})
+    await start_edit(callback, state, "audience", permission="core.marketing.broadcast",
+                     parent="admin_broadcast", initial=get_broadcast_audience_contract())
     await callback.answer()
 
 
-@router.message(AdminStates.broadcast_audience_json)
-async def broadcast_save_audience(message: Message, state: FSMContext):
+@saves('audience')
+async def broadcast_save_audience(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not is_admin(message.from_user.id):
         return
     try:
-        raw = get_message_text_for_storage(message, "plain")
-        result = broadcast_service.save_audience(build_telegram_execution_context(message), json.loads(raw))
-    except (TypeError, ValueError, json.JSONDecodeError):
+        result = broadcast_service.save_audience(build_telegram_execution_context(message), payload)
+    except (TypeError, ValueError):
         await render_page(message, "broadcast_audience_save_failed", force_new=True)
         return
     await state.set_state(AdminStates.broadcast_menu)

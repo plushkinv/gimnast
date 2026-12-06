@@ -2582,6 +2582,7 @@ _DEFAULT_SETTINGS = {
     "auto_coupon_discount_percent": "10",
     "auto_coupon_lifetime_seconds": "2592000",
     "catalog_enabled": "1",
+    "catalog_manual_fulfillment": "0",
     "commerce_price_calculator": "core",
     "stock_reservation_seconds": "1800",
     "catalog_first_run_completed": "0",

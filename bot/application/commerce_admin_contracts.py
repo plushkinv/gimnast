@@ -50,6 +50,13 @@ class ProductInput(CatalogFlags):
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
 
 
+class QuickProduct(PublicModel):
+    group_id: Identifier
+    name: Annotated[str, Field(min_length=1, max_length=160)]
+    price: Annotated[str, Field(min_length=1, max_length=32)]
+    idempotency_key: RequestKey
+
+
 class CreateProduct(ProductInput):
     product_key: CatalogKey
 

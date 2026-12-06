@@ -1,12 +1,12 @@
 """Administrator schedules, durable jobs, worker state, and recovery actions."""
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.services.background_jobs import (
@@ -20,11 +20,9 @@ from bot.services.schedules import (
     retry_scheduled_job,
 )
 from bot.services.temp_files import temp_usage
-from bot.states.admin_states import AdminStates
 from bot.utils.admin import can_manage_jobs, can_view_jobs
 from bot.utils.datetime_format import format_datetime_for_display
 from bot.utils.page_renderer import render_page
-from bot.utils.text import get_message_text_for_storage
 from bot.utils.user_pages import pagination_data
 from database.requests import get_scheduled_job, list_scheduled_jobs
 
@@ -160,18 +158,17 @@ async def admin_schedule_create(callback: CallbackQuery, state: FSMContext) -> N
     if not can_manage_jobs(callback.from_user.id):
         await _deny(callback)
         return
-    await state.set_state(AdminStates.schedule_create_json)
-    await render_page(callback, "admin_schedule_create")
+    await start_edit(callback, state, "schedule_create", permission="core.jobs.manage",
+                     parent="admin_jobs", initial=None)
     await callback.answer()
 
 
-@router.message(AdminStates.schedule_create_json)
-async def admin_schedule_create_input(message: Message, state: FSMContext) -> None:
+@saves('schedule_create')
+async def admin_schedule_create_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not can_manage_jobs(message.from_user.id):
         await state.clear()
         return
     try:
-        payload = json.loads(get_message_text_for_storage(message, "plain"))
         if not isinstance(payload, Mapping):
             raise TypeError("json_object_required")
         schedule, _ = create_schedule_definition(
@@ -197,20 +194,20 @@ async def admin_schedule_edit(callback: CallbackQuery, state: FSMContext) -> Non
     if schedule is None or bool(schedule.get("is_system")) or bool(schedule.get("is_ephemeral")):
         await answer_page(callback, "admin_schedule_edit_denied", show_alert=True)
         return
-    await state.set_state(AdminStates.schedule_update_json)
     await state.update_data(schedule_id=schedule_id)
-    await render_page(callback, "admin_schedule_edit", context={"data": {"id": schedule_id}})
+    await start_edit(callback, state, "schedule_edit", permission="core.jobs.manage",
+                     parent=f"admin_schedule:{schedule_id}", initial=schedule)
     await callback.answer()
 
 
-@router.message(AdminStates.schedule_update_json)
-async def admin_schedule_update_input(message: Message, state: FSMContext) -> None:
+@saves('schedule_edit')
+async def admin_schedule_update_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if not can_manage_jobs(message.from_user.id):
         await state.clear()
         return
     data = await state.get_data()
     try:
-        patch = json.loads(get_message_text_for_storage(message, "plain"))
+        patch = payload
         if not isinstance(patch, Mapping):
             raise TypeError("json_object_required")
         schedule = update_schedule_definition(int(data["schedule_id"]), patch, execution=build_telegram_execution_context(message))

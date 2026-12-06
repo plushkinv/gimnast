@@ -4,6 +4,8 @@ from __future__ import annotations
 from localization.runtime import ui_text
 
 import asyncio
+import hashlib
+import time
 import json
 import uuid
 from dataclasses import dataclass
@@ -20,6 +22,7 @@ from bot.services.payment_providers import (
     create_provider_payment,
     get_payment_provider,
     normalize_provider_id,
+    payment_quote,
     provider_is_available,
     provider_snapshot,
 )
@@ -211,6 +214,7 @@ def _payment_record(
     return_url_template: str = "",
 ) -> dict[str, Any]:
     intent_id = _public_intent_id(user_id, purpose, idempotency_key)
+    charge, target, rate = payment_quote(provider, amount_minor, currency)
     snapshot = provider_snapshot(provider)
     snapshot["execution"] = execution.to_record()
     normalized_return_url = str(return_url_template or "").strip()
@@ -225,18 +229,9 @@ def _payment_record(
         "provider_snapshot_json": _json(snapshot),
         "amount_minor": int(amount_minor),
         "currency": currency,
-        "charge_amount_minor": int(amount_minor),
-        "charge_currency": currency,
-        "rate_snapshot_json": _json(
-            {
-                "schema_version": 1,
-                "kind": "identity",
-                "base_currency": currency,
-                "charge_currency": currency,
-                "numerator": 1,
-                "denominator": 1,
-            }
-        ),
+        "charge_amount_minor": charge,
+        "charge_currency": target,
+        "rate_snapshot_json": _json(rate),
         "idempotency_key": idempotency_key,
     }
 
@@ -279,6 +274,7 @@ def _provider_context(intent: Mapping[str, Any], *, return_url_template: str = "
         "return_url": str(return_url_template or persisted_return_url).replace("{intent_id}", str(intent["intent_id"])),
         "provider_payment_id": intent.get("provider_payment_id"),
         "provider_metadata": hydrated["provider_metadata"],
+        **({"receipt": hydrated["provider_snapshot"]["receipt"]} if "receipt" in hydrated["provider_snapshot"] else {}),
     }
 
 
@@ -389,10 +385,19 @@ async def _create_provider_order(
     return_url_template: str = "",
 ) -> dict[str, Any]:
     public_id = str(intent["intent_id"])
-    _, creation_claimed = prepare_provider_order_record(
-        int(intent["id"]),
-        provider_order_id="ppo_" + uuid.uuid5(uuid.NAMESPACE_URL, public_id).hex[:24],
-        create_idempotency_key=f"provider-create:{public_id}",
+    from bot.services.payment_gateways.specs import INTERNATIONAL_PROVIDERS
+    from bot.services.payment_providers import hosted_settings
+    terms = {}
+    if provider.provider_id in INTERNATIONAL_PROVIDERS:
+        settings = hosted_settings(provider.provider_id)
+        window = {"stripe": 23 * 3600, "paypal": 5 * 3600}.get(provider.provider_id, 0)
+        if provider.provider_id == "myfatoorah" and settings["region"] in {"KW", "SA"}:
+            window = 240 * 60
+        terms = {"account": hashlib.sha256(_json(settings).encode()).hexdigest(),
+                 "deadline": time.time() + window, "return_url": _provider_context(intent, return_url_template=return_url_template)["return_url"]}
+    binding, creation_claimed = prepare_provider_order_record(
+        int(intent["id"]), provider_order_id="ppo_" + uuid.uuid5(uuid.NAMESPACE_URL, public_id).hex[:24],
+        create_idempotency_key=f"provider-create:{public_id}", creation_metadata=_json(terms),
     )
     if not creation_claimed:
         current = get_payment_intent_record(intent_id=int(intent["id"]))
@@ -400,7 +405,13 @@ async def _create_provider_order(
             raise RuntimeError("payment intent disappeared during provider creation")
         return hydrate_payment_intent(current)
     context = _provider_context(intent, return_url_template=return_url_template)
+    original = json.loads(binding["metadata_json"])
+    if terms:
+        context["return_url"] = original.get("return_url", "")
     try:
+        if terms and int(binding["version"]) > 1 and (original.get("account") != terms["account"]
+                or time.time() >= original.get("deadline", 0)):
+            raise PaymentProviderError("provider_creation_requires_reconciliation", retryable=True)
         result = await create_provider_payment(
             provider, context, execution=_payment_execution(intent, execution)
         )
@@ -410,7 +421,7 @@ async def _create_provider_order(
             provider_payment_id=None,
             payment_url=None,
             status="ambiguous" if exc.retryable else "failed",
-            metadata_json=_json({"error_code": exc.code}),
+            metadata_json=_json({**original, "error_code": exc.code}),
             auto_check_seconds=(provider.auto_check_seconds or 60) if exc.retryable else None,
         )
         raise
@@ -816,7 +827,7 @@ async def confirm_provider_payment(
         provider_payment_id=_semantic_key(
             provider_payment_id, "provider payment id"
         ),
-        metadata_json="{}",
+        metadata_json=_json(intent["provider_metadata"]),
     )
     finalized, _, _ = await finalize_payment_intent(int(row["id"]))
     return finalized

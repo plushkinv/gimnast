@@ -91,8 +91,8 @@ class ApplicationReads:
     def inventory_order(self, public_order_id: str):
         return self._application().inventory_order(public_order_id)
 
-    def support_threads(self, *, offset=0, limit=25):
-        return self._application().support_threads(offset=offset, limit=limit)
+    def support_threads(self, *, offset=0, limit=25, public_order_id=None):
+        return self._application().support_threads(offset=offset, limit=limit, public_order_id=public_order_id)
 
     def support_thread(self, thread_id):
         return self._application().support_thread(thread_id)

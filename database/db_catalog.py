@@ -268,11 +268,37 @@ def _product_select(where: str) -> str:
     """
 
 
-def get_product_record(product_id: int) -> dict[str, Any] | None:
+def _storefront_prices(conn, rows):
+    """Add comparable prices from visible offers with units available for a new purchase."""
+    products = [dict(row) for row in rows]
+    if not products:
+        return products
+    ids = [row["id"] for row in products]
+    placeholders = ",".join("?" for _ in ids)
+    prices = {row["product_id"]: row for row in conn.execute(
+        f"""SELECT offer.product_id, MIN(offer.currency) AS currency, COUNT(DISTINCT offer.currency) AS currencies,
+                   MIN(offer.price_minor) AS lowest, MAX(offer.price_minor) AS highest
+              FROM offers AS offer LEFT JOIN offer_stock AS stock ON stock.offer_id = offer.id
+             WHERE offer.product_id IN ({placeholders})
+               AND offer.is_visible = 1 AND offer.is_active = 1 AND offer.is_archived = 0
+               AND (COALESCE(stock.enabled, 0) = 0 OR stock.on_hand > stock.reserved)
+             GROUP BY offer.product_id""", ids)}
+    for product in products:
+        price = prices.get(product["id"])
+        product["sold_out"] = price is None
+        if price and price["currencies"] == 1:
+            product.update(min_price_minor=price["lowest"], price_currency=price["currency"],
+                           price_varies=price["lowest"] != price["highest"])
+    return products
+
+
+def get_product_record(product_id: int, *, storefront_prices: bool = False) -> dict[str, Any] | None:
     with get_db() as conn:
         row = conn.execute(
             _product_select("product.id = ?"), (int(product_id),)
         ).fetchone()
+        if row and storefront_prices:
+            return _storefront_prices(conn, [row])[0]
     return dict(row) if row else None
 
 
@@ -653,7 +679,8 @@ def list_available_product_records(
             + " ORDER BY product.sort_order, product.id LIMIT ? OFFSET ?",
             (int(group_id), safe_limit, safe_offset),
         ).fetchall()
-    return [dict(row) for row in rows], int(total["count"])
+        products = _storefront_prices(conn, rows)
+    return products, int(total["count"])
 
 
 def list_available_offer_records(

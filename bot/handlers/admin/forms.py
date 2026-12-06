@@ -6,8 +6,9 @@ from typing import Any, Mapping
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.utils.admin_navigation import (
     history_back_callback, history_list_data, parse_history_list, remember_history_list,
 )
@@ -23,7 +24,6 @@ from bot.states.admin_states import AdminStates
 from bot.utils.admin import can_manage_forms, can_view_forms
 from bot.utils.datetime_format import format_datetime_for_display
 from bot.utils.page_renderer import render_page
-from bot.utils.text import get_message_text_for_storage
 from bot.utils.user_pages import detail_pages, pagination_data
 from database.requests import (
     get_form, get_form_field, get_form_fields, get_form_revision, get_form_session,
@@ -112,31 +112,23 @@ async def admin_form_create(callback: CallbackQuery, state: FSMContext) -> None:
     if _denied(callback.from_user.id, manage=True):
         await _answer_denied(callback)
         return
-    await state.set_state(AdminStates.form_create_json)
-    await render_page(callback, "admin_form_create")
+    await start_edit(callback, state, "form_create", permission="core.forms.manage",
+                     parent="admin_forms", initial=None)
     await callback.answer()
 
 
-def _json_payload(message: Message) -> dict[str, Any]:
-    value = json.loads(get_message_text_for_storage(message, "plain"))
-    if not isinstance(value, dict):
-        raise ValueError("json_object_required")
-    return value
-
-
-@router.message(AdminStates.form_create_json)
-async def admin_form_create_input(message: Message, state: FSMContext) -> None:
+@saves('form_create')
+async def admin_form_create_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     try:
-        payload = _json_payload(message)
         form, _revision = create_form(
             form_key=payload.get("form_key"), title=payload.get("title"),
             audience=payload.get("audience", "user"), description=payload.get("description"),
             completion_text=payload.get("completion_text"), completion_page_key=payload.get("completion_page_key"),
             notify_admins=payload.get("notify_admins", False), execution=build_telegram_execution_context(message))
-    except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+    except (TypeError, ValueError, KeyError):
         await render_page(message, "admin_form_create_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)
@@ -169,21 +161,21 @@ async def admin_form_revision_edit(callback: CallbackQuery, state: FSMContext) -
     if not revision or revision.get("status") != "draft":
         await answer_page(callback, "admin_form_draft_missing", show_alert=True)
         return
-    await state.set_state(AdminStates.form_revision_json)
     await state.update_data(form_revision_id=int(revision["id"]), form_id=int(revision["form_id"]))
-    await render_page(callback, "admin_form_revision_edit", context={"data": {"form_id": revision["form_id"]}})
+    await start_edit(callback, state, "form_revision", permission="core.forms.manage",
+                     parent=f"admin_form:{revision['form_id']}", initial=revision)
     await callback.answer()
 
 
-@router.message(AdminStates.form_revision_json)
-async def admin_form_revision_input(message: Message, state: FSMContext) -> None:
+@saves('form_revision')
+async def admin_form_revision_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     data = await state.get_data()
     try:
-        update_form_revision(int(data["form_revision_id"]), _json_payload(message), execution=build_telegram_execution_context(message))
-    except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+        update_form_revision(int(data["form_revision_id"]), payload, execution=build_telegram_execution_context(message))
+    except (TypeError, ValueError, KeyError):
         await render_page(message, "admin_form_change_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)
@@ -205,9 +197,9 @@ async def admin_form_fields(callback: CallbackQuery) -> None:
 
 
 async def _start_field_editor(callback: CallbackQuery, state: FSMContext, *, revision_id: int, field_id: int | None) -> None:
-    await state.set_state(AdminStates.form_field_json)
     await state.update_data(form_revision_id=revision_id, form_field_id=field_id)
-    await render_page(callback, "admin_form_field_edit", context={"data": {"revision_id": revision_id}})
+    await start_edit(callback, state, "form_field", permission="core.forms.manage",
+                     parent=f"admin_form_fields:{revision_id}", initial=get_form_field(field_id) if field_id else None)
 
 
 @router.callback_query(F.data.startswith("admin_form_field_add:"))
@@ -238,17 +230,17 @@ async def admin_form_field_edit(callback: CallbackQuery, state: FSMContext) -> N
     await callback.answer()
 
 
-@router.message(AdminStates.form_field_json)
-async def admin_form_field_input(message: Message, state: FSMContext) -> None:
+@saves('form_field')
+async def admin_form_field_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     data = await state.get_data()
     try:
-        save_form_field(int(data["form_revision_id"]), _json_payload(message),
+        save_form_field(int(data["form_revision_id"]), payload,
                         execution=build_telegram_execution_context(message),
                         field_id=int(data["form_field_id"]) if data.get("form_field_id") else None)
-    except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+    except (TypeError, ValueError, KeyError):
         await render_page(message, "admin_form_field_save_failed", force_new=True)
         return
     await state.set_state(AdminStates.admin_menu)

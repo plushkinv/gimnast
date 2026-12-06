@@ -16,22 +16,59 @@ router = Router()
 PAGE_SIZE = 8
 
 
+def _cart_line(item):
+    offer = item.offer
+    product = (offer.product_name or offer.name) if offer else ""
+    variant = offer.name if offer and offer.name != product else ""
+    label = " · ".join(filter(None, (product, variant)))
+    available = bool(offer and (not offer.stock_enabled or (offer.available_quantity or 0) >= item.quantity))
+    return {"id": item.id, "product": product, "variant": variant, "label": " ".join(label.split())[:55],
+            "quantity": item.quantity, "available": available,
+            "amount": format_minor(offer.price_minor * item.quantity, offer.currency) if offer else ""}
+
+
 async def show_cart(target, *, page: int = 0):
-    api = BusinessAPI(build_telegram_execution_context(target))
-    cart = api.cart()
+    cart = BusinessAPI(build_telegram_execution_context(target)).cart()
     page = min(max(page, 0), max((len(cart.items) - 1) // PAGE_SIZE, 0))
-    rows = []
-    for item in cart.items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]:
+    totals = {}
+    for item in cart.items:
+        if item.offer:
+            currency = item.offer.currency
+            totals[currency] = totals.get(currency, 0) + item.quantity * item.offer.price_minor
+    lines = [_cart_line(item) for item in cart.items]
+    rows = lines[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
+    restart = cart.checkout_status in {"canceled", "expired"}
+    previous = cart.checkout_public_order_id if not restart else None
+    purchasable = bool(cart.items) and cart.checkout_issue is None
+    await render_page(target, "cart", context={"data": {
+        "items": rows, "has_items": bool(cart.items), "can_clear": len(cart.items) > 1, "can_checkout": purchasable and not previous,
+        "checkout": f"cart_checkout:{cart.version}:{uuid4().hex[:16]}:{int(restart)}",
+        "previous_order": previous, "blocked": cart.checkout_issue == "unavailable" and not previous,
+        "mixed_currency": cart.checkout_issue == "mixed_currency" and not previous,
+        "subtotal": " + ".join(format_minor(amount, currency) for currency, amount in totals.items())
+                    if all(item.offer for item in cart.items) else "",
+        **pagination_data(page, len(cart.items), PAGE_SIZE),
+    }})
+
+
+async def show_cart_item(target, item_id: int):
+    cart = BusinessAPI(build_telegram_execution_context(target)).cart()
+    for index, item in enumerate(cart.items):
+        if item.id != item_id:
+            continue
         def action(kind, quantity=0):
-            return f"cart_edit:{kind}:{item.id}:{quantity}:{cart.version}:{uuid4().hex[:16]}"
-        rows.append({"id": item.id, "name": item.offer.name if item.offer else "", "available": item.offer is not None,
-            "quantity": item.quantity, "amount": format_minor(item.offer.price_minor * item.quantity, item.offer.currency) if item.offer else "",
-            "can_increase": item.offer is not None and item.offer.quantity_mode != "single" and item.quantity < 1_000_000,
-            "can_decrease": item.quantity > 1, "increase": action("set", item.quantity + 1),
-            "decrease": action("set", item.quantity - 1), "remove": action("remove")})
-    await render_page(target, "cart", context={"data": {"items": rows, "has_items": bool(cart.items), "version": cart.version,
-        "checkout": f"cart_checkout:{cart.version}:{uuid4().hex[:16]}:{int(cart.checkout_status in {'canceled', 'expired'})}", "clear": f"cart_clear:{cart.version}:{uuid4().hex[:16]}",
-        **pagination_data(page, len(cart.items), PAGE_SIZE)}})
+            return f"cart_edit:{kind}:{item.id}:{quantity}:{cart.version}:{uuid4().hex[:12]}"
+        offer = item.offer
+        await render_page(target, "cart_item", context={"data": {
+            **_cart_line(item), "page": index // PAGE_SIZE,
+            "can_decrease": item.quantity > 1 and offer is not None,
+            "can_increase": bool(offer and offer.quantity_mode != "single" and item.quantity < 1_000_000
+                                 and (not offer.stock_enabled or item.quantity < (offer.available_quantity or 0))),
+            "increase": action("set", item.quantity + 1), "decrease": action("set", item.quantity - 1),
+            "remove": action("remove"),
+        }})
+        return
+    await show_cart(target)
 
 
 @router.message(Command("cart"))
@@ -44,6 +81,28 @@ async def cart_command(message):
 async def cart_open(callback):
     page = str(callback.data).partition(":")[2]
     await show_cart(callback, page=int(page) if page.isdigit() else 0)
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("cart_item:"))
+async def cart_item_open(callback):
+    item_id = str(callback.data).partition(":")[2]
+    if item_id.isdigit():
+        await show_cart_item(callback, int(item_id))
+    else:
+        await show_cart(callback)
+    await callback.answer()
+
+
+@router.callback_query(F.data == "cart_clear_prompt")
+async def confirm_clear(callback):
+    cart = BusinessAPI(build_telegram_execution_context(callback)).cart()
+    if cart.items:
+        await render_page(callback, "cart_confirm_clear", context={"data": {
+            "clear": f"cart_clear:{cart.version}:{uuid4().hex[:16]}",
+        }})
+    else:
+        await show_cart(callback)
     await callback.answer()
 
 
@@ -79,5 +138,8 @@ async def cart_mutation(callback):
         await answer_page(callback, "cart_changed", show_alert=True)
         await show_cart(callback)
         return
-    await show_cart(callback)
+    if parts[:2] == ["cart_edit", "set"]:
+        await show_cart_item(callback, int(parts[2]))
+    else:
+        await show_cart(callback)
     await callback.answer()

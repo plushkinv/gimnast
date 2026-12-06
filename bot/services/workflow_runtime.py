@@ -673,6 +673,12 @@ async def resume_workflow_admin(
     from bot.services.authorization import require_permission
 
     require_permission(execution.require_actor(), "core.workflows.manage")
+    return await _resume_admin_step(run_id, execution=execution, expected_run_version=expected_run_version, note=note)
+
+
+async def _resume_admin_step(run_id: str, *, execution: ExecutionContext, expected_run_version: int, note: str = "") -> dict[str, Any]:
+    from bot.services.authorization import require_permission
+
     run = get_runtime_workflow_run(run_id)
     if run is None or run.get("status") != "awaiting_admin":
         raise ValueError("workflow is not awaiting administrator")

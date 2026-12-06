@@ -15,13 +15,11 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.adapters.telegram.context import build_telegram_execution_context
-from bot.adapters.telegram.page_delivery import answer_page
 from bot.application.context import ExecutionContext
 from bot.utils.datetime_format import format_datetime_for_display
-from bot.utils.yadreno_admin_pages import yadreno_page_data
+from bot.utils.yadreno_admin_pages import answer_screen, render_screen, yadreno_page_data
 from bot.services.installation_build import (
     get_installation_build_status,
-    is_core_changes_allowed,
     set_core_changes_allowed,
 )
 from bot.services.locale import installation_timezone
@@ -42,7 +40,6 @@ from bot.services.yadreno_admin import (
     YADRENO_ADMIN_YAA_TOPIC_ID,
     YadrenoAdminError,
     YadrenoAdminFinal,
-    YadrenoAdminLatest,
     YadrenoAdminProgressEvent,
     YadrenoAdminUpload,
     cancel_active_dialog,
@@ -60,6 +57,7 @@ from bot.services.yadreno_admin import (
 from bot.states.admin_states import AdminStates
 from bot.utils.admin import (
     can_assign_owner,
+    can_manage_extensions,
     can_customize,
     can_use_yadreno_admin as is_admin,
 )
@@ -121,7 +119,7 @@ async def _show_yadreno_error(
         "chat" if error.kind == "configuration" else "broadcast" if broadcast
         else "agent" if active else "chat"
     )
-    await render_page(target, page_key, context={"data": yadreno_page_data(
+    await render_screen(target, page_key, context={"data": yadreno_page_data(
         topic_id, controls=controls, active_request=active,
         show_api_key_action=error.kind not in {"maintenance", "service_unavailable", "transport", "protocol", "outcome_unknown"},
         **detail,
@@ -135,14 +133,14 @@ async def _show_yadreno_callback_error(callback: CallbackQuery, error: YadrenoAd
         await callback.answer()
         return
     page_key, detail = yadreno_admin_error_page(error)
-    await answer_page(callback, page_key, context={"data": yadreno_page_data(topic_id, **detail)}, execution=execution, show_alert=True)
+    await answer_screen(callback, page_key, context={"data": yadreno_page_data(topic_id, **detail)}, execution=execution, show_alert=True)
 
 
-def _build_status_data(status: dict, can_toggle: bool, execution: ExecutionContext) -> dict:
+def _build_status_data(status: dict, execution: ExecutionContext) -> dict:
     validation = status.get("last_validation") or {}
     return yadreno_page_data(
         YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, controls="build",
-        show_core_toggle=can_toggle, core_changes_allowed=bool(status.get("core_changes_allowed")),
+        core_changes_allowed=bool(status.get("core_changes_allowed")),
         release=str(status.get("release") or ""), commit=str(status.get("short_commit") or ""),
         individual=status.get("mode") == "individual", tracked_core_changed=bool(status.get("tracked_core_changed")),
         base_release=str(status.get("base_release") or ""), base_commit=str(status.get("short_base_commit") or ""),
@@ -184,7 +182,7 @@ def _existing_message_html(message: Message) -> str:
 
 async def _show_idle_agent_controls(message: Message, topic_id: int, *, execution: ExecutionContext) -> None:
     """Replace a stale cancel button after the request has already completed."""
-    await render_page(message, "yaa_idle", context={"data": yadreno_page_data(topic_id, controls="broadcast" if topic_id == YADRENO_ADMIN_BROADCAST_TOPIC_ID else "agent", active_request=False, body=_existing_message_html(message))}, execution=execution)
+    await render_screen(message, "yaa_idle", context={"data": yadreno_page_data(topic_id, controls="broadcast" if topic_id == YADRENO_ADMIN_BROADCAST_TOPIC_ID else "agent", active_request=False, body=_existing_message_html(message))}, execution=execution)
 
 
 def _normalize_yadreno_topic_id(raw_topic_id: Any) -> int:
@@ -247,7 +245,7 @@ class _YadrenoProgressRenderer:
         if is_live_status:
             self._last_live_status_content = event.content
             target = self._live_status_message or self._anchor
-            updated = await render_page(target, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content)}, execution=self.execution)
+            updated = await render_screen(target, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content)}, execution=self.execution)
             if updated is None:
                 return
             self._live_status_message = updated
@@ -261,23 +259,23 @@ class _YadrenoProgressRenderer:
         if target is None:
             target = self._live_status_message or self._anchor
 
-        updated = await render_page(target, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content)}, execution=self.execution, force_new=force_new)
+        updated = await render_screen(target, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content)}, execution=self.execution, force_new=force_new)
         if updated is not None:
             self._status_messages[slot] = updated
 
     async def _show_task_update(self, event: YadrenoAdminProgressEvent) -> None:
         if self._task_message is not None:
-            updated = await render_page(self._task_message, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content, is_task=True)}, execution=self.execution)
+            updated = await render_screen(self._task_message, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content, is_task=True)}, execution=self.execution)
             if updated is not None:
                 self._task_message = updated
             return
 
         target = self._live_status_message or self._anchor
-        self._task_message = await render_page(target, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content, is_task=True)}, execution=self.execution)
+        self._task_message = await render_screen(target, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=event.content, is_task=True)}, execution=self.execution)
         if self._task_message is None:
             return
         self._anchor = self._task_message
-        updated = await render_page(self._task_message, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=self._last_live_status_content)}, execution=self.execution, force_new=True)
+        updated = await render_screen(self._task_message, "yaa_progress", context={"data": yadreno_page_data(self._topic_id, controls="agent", content=self._last_live_status_content)}, execution=self.execution, force_new=True)
         if updated is None:
             return
         self._live_status_message = updated
@@ -316,31 +314,26 @@ async def _show_yadreno_entry(
     api_key = get_yadreno_admin_api_key()
     if not api_key:
         await state.clear()
-        await render_page(target, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution)
+        await render_screen(target, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=isinstance(target, Message))
         return
 
     await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)
-    await render_page(target, "yaa_customization", context={"data": await _assistant_entry_data(target.from_user.id)}, execution=execution)
+    await render_screen(target, "yaa_customization", context={"data": yadreno_page_data(controls="customization")}, execution=execution, force_new=isinstance(target, Message))
 
 
-async def _assistant_entry_data(actor_id: int, **fields: Any) -> dict:
-    owner_can_toggle_core = can_assign_owner(actor_id)
-    core_changes_allowed = (
-        await asyncio.to_thread(is_core_changes_allowed)
-        if owner_can_toggle_core
-        else False
-    )
-    return yadreno_page_data(controls="customization", show_core_toggle=owner_can_toggle_core, core_changes_allowed=core_changes_allowed, **fields)
-
-
+@router.message(Command("yaadmin"))
 @router.callback_query(F.data == "admin_yadreno")
-async def show_yadreno_admin(callback: CallbackQuery, state: FSMContext):
-    """Opens the Yadreno Admin section."""
-    if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+async def show_yadreno_admin(event: Message | CallbackQuery, state: FSMContext):
+    """Open the current conversation through either administrator entry point."""
+    if not is_admin(event.from_user.id):
+        if isinstance(event, CallbackQuery):
+            await answer_screen(event, "yaa_access_denied", show_alert=True)
+        else:
+            await render_screen(event, "yaa_access_denied", execution=build_telegram_execution_context(event), force_new=True)
         return
-    await callback.answer()
-    await _show_yadreno_entry(callback, state)
+    if isinstance(event, CallbackQuery):
+        await event.answer()
+    await _show_yadreno_entry(event, state)
 
 
 @router.callback_query(F.data == "admin_yadreno_build_status")
@@ -348,10 +341,10 @@ async def show_yadreno_build_status(callback: CallbackQuery):
     """Show the compact standard/individual status without private inventory."""
     execution = build_telegram_execution_context(callback)
     if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
     status = await asyncio.to_thread(get_installation_build_status)
-    await render_page(callback.message, "yaa_build_status", context={"data": _build_status_data(status, can_assign_owner(callback.from_user.id), execution)}, execution=execution)
+    await render_screen(callback.message, "yaa_build_status", context={"data": _build_status_data(status, execution)}, execution=execution)
     await callback.answer()
 
 
@@ -361,18 +354,20 @@ async def toggle_yadreno_core_permission(callback: CallbackQuery):
     execution = build_telegram_execution_context(callback)
     if not (
         can_customize(callback.from_user.id)
+        and can_manage_extensions(callback.from_user.id)
+        and is_admin(callback.from_user.id)
         and can_assign_owner(callback.from_user.id)
     ):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
     status = await asyncio.to_thread(get_installation_build_status)
     if status.get("core_changes_allowed"):
         await asyncio.to_thread(set_core_changes_allowed, False)
-        refreshed = await asyncio.to_thread(get_installation_build_status)
-        await render_page(callback.message, "yaa_build_status", context={"data": _build_status_data(refreshed, True, execution)}, execution=execution)
-        await answer_page(callback, "yaa_core_disabled_notice")
+        from bot.handlers.admin.system import _render_extensions_diagnostics_screen
+        await _render_extensions_diagnostics_screen(callback)
+        await answer_screen(callback, "yaa_core_disabled_notice")
         return
-    await render_page(callback.message, "yaa_core_warning", context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, controls="warning")}, execution=execution)
+    await render_screen(callback.message, "yaa_core_warning", context={"data": yadreno_page_data(YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID, controls="warning")}, execution=execution)
     await callback.answer()
 
 
@@ -382,14 +377,16 @@ async def confirm_yadreno_core_permission(callback: CallbackQuery):
     execution = build_telegram_execution_context(callback)
     if not (
         can_customize(callback.from_user.id)
+        and can_manage_extensions(callback.from_user.id)
+        and is_admin(callback.from_user.id)
         and can_assign_owner(callback.from_user.id)
     ):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
     await asyncio.to_thread(set_core_changes_allowed, True)
-    status = await asyncio.to_thread(get_installation_build_status)
-    await render_page(callback.message, "yaa_build_status", context={"data": _build_status_data(status, True, execution)}, execution=execution)
-    await answer_page(callback, "yaa_core_enabled_notice")
+    from bot.handlers.admin.system import _render_extensions_diagnostics_screen
+    await _render_extensions_diagnostics_screen(callback)
+    await answer_screen(callback, "yaa_core_enabled_notice")
 
 
 @router.callback_query(F.data.regexp(r"^admin_yadreno_new_chat:100[1-4]$"))
@@ -397,7 +394,7 @@ async def start_yadreno_new_chat(callback: CallbackQuery, state: FSMContext):
     """Opens a new chat if the agent is not currently busy."""
     execution = build_telegram_execution_context(callback)
     if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
 
     api_key = get_yadreno_admin_api_key()
@@ -418,14 +415,14 @@ async def start_yadreno_new_chat(callback: CallbackQuery, state: FSMContext):
         return
 
     if result.status != "ok":
-        await answer_page(callback, "yaa_busy_notice", context={"data": {"detail": result.response_text}}, show_alert=True)
+        await answer_screen(callback, "yaa_busy_notice", context={"data": {"detail": result.response_text}}, show_alert=True)
         return
 
     if topic_id == YADRENO_ADMIN_YAA_TOPIC_ID:
         clear_yaa_page_binding(callback.from_user.id, topic_id)
     await _activate_yadreno_chat_lane(state, topic_id)
-    await render_page(callback.message, "yaa_new_chat", context={"data": yadreno_page_data(topic_id, controls="chat")}, execution=execution)
-    await answer_page(callback, "yaa_new_chat_notice")
+    await render_screen(callback.message, "yaa_new_chat", context={"data": yadreno_page_data(topic_id, controls="chat")}, execution=execution)
+    await answer_screen(callback, "yaa_new_chat_notice")
 
 
 @router.callback_query(F.data.regexp(r"^admin_yadreno_cancel:100[1-4]$"))
@@ -433,18 +430,18 @@ async def cancel_yadreno_dialog_button(callback: CallbackQuery):
     """Cancels an active agent request from a button."""
     execution = build_telegram_execution_context(callback)
     if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
 
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await answer_page(callback, "yaa_key_required_notice", show_alert=True)
+        await answer_screen(callback, "yaa_key_required_notice", show_alert=True)
         return
 
     topic_id = _callback_topic_id(callback.data, "admin_yadreno_cancel")
     if get_active_request_id(callback.from_user.id, topic_id=topic_id) is None:
         await _show_idle_agent_controls(callback.message, topic_id, execution=execution)
-        await answer_page(callback, "yaa_idle_notice", show_alert=False)
+        await answer_screen(callback, "yaa_idle_notice", show_alert=False)
         return
 
     try:
@@ -459,26 +456,26 @@ async def cancel_yadreno_dialog_button(callback: CallbackQuery):
 
     if cancel_result.status == "idle":
         await _show_idle_agent_controls(callback.message, topic_id, execution=execution)
-        await answer_page(callback, "yaa_idle_notice", show_alert=False)
+        await answer_screen(callback, "yaa_idle_notice", show_alert=False)
         return
 
     if cancel_result.status == "orphan_cleared":
-        await render_page(callback.message, "yaa_orphan_cleared", context={"data": yadreno_page_data(topic_id, controls="chat")}, execution=execution)
-        await answer_page(callback, "yaa_orphan_cleared_notice")
+        await render_screen(callback.message, "yaa_orphan_cleared", context={"data": yadreno_page_data(topic_id, controls="chat")}, execution=execution)
+        await answer_screen(callback, "yaa_orphan_cleared_notice")
         return
 
     if cancel_result.status == "unsafe_unknown":
-        await render_page(callback.message, "yaa_unsafe_unknown", context={"data": yadreno_page_data(topic_id, controls="agent", content=cancel_result.response_text)}, execution=execution)
-        await answer_page(callback, "yaa_lock_retained_notice", show_alert=True)
+        await render_screen(callback.message, "yaa_unsafe_unknown", context={"data": yadreno_page_data(topic_id, controls="agent", content=cancel_result.response_text)}, execution=execution)
+        await answer_screen(callback, "yaa_lock_retained_notice", show_alert=True)
         return
 
     if cancel_result.status in {"orphan_suspected", "orphan_confirmed"}:
-        await render_page(callback.message, "yaa_orphan_check", context={"data": yadreno_page_data(topic_id, controls="agent", content=cancel_result.response_text)}, execution=execution)
-        await answer_page(callback, "yaa_cancel_retry_notice", show_alert=True)
+        await render_screen(callback.message, "yaa_orphan_check", context={"data": yadreno_page_data(topic_id, controls="agent", content=cancel_result.response_text)}, execution=execution)
+        await answer_screen(callback, "yaa_cancel_retry_notice", show_alert=True)
         return
 
-    await render_page(callback.message, "yaa_cancelling", context={"data": yadreno_page_data(topic_id, controls="agent")}, execution=execution)
-    await answer_page(callback, "yaa_cancel_sent_notice")
+    await render_screen(callback.message, "yaa_cancelling", context={"data": yadreno_page_data(topic_id, controls="agent")}, execution=execution)
+    await answer_screen(callback, "yaa_cancel_sent_notice")
 
 
 @router.callback_query(F.data.regexp(r"^admin_yadreno_nudge:100[1-4]$"))
@@ -486,12 +483,12 @@ async def nudge_yadreno_dialog(callback: CallbackQuery):
     """Shows the latest snapshot via /latest without consuming polling."""
     execution = build_telegram_execution_context(callback)
     if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
 
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await answer_page(callback, "yaa_key_required_notice", show_alert=True)
+        await answer_screen(callback, "yaa_key_required_notice", show_alert=True)
         return
 
     topic_id = _callback_topic_id(callback.data, "admin_yadreno_nudge")
@@ -507,12 +504,12 @@ async def nudge_yadreno_dialog(callback: CallbackQuery):
 
     if latest is None:
         await _show_idle_agent_controls(callback.message, topic_id, execution=execution)
-        await answer_page(callback, "yaa_idle_notice", show_alert=False)
+        await answer_screen(callback, "yaa_idle_notice", show_alert=False)
         return
 
     if latest.final is not None:
         await _deliver_final_response(callback.message, latest.final, topic_id, execution=execution)
-        await answer_page(callback, "yaa_updated_notice")
+        await answer_screen(callback, "yaa_updated_notice")
         return
 
     if latest.progress is None:
@@ -524,7 +521,7 @@ async def nudge_yadreno_dialog(callback: CallbackQuery):
             callback.from_user.id,
             topic_id=topic_id,
         ):
-            await answer_page(callback, "yaa_recovering_notice")
+            await answer_screen(callback, "yaa_recovering_notice")
             progress = _YadrenoProgressRenderer(callback.message, topic_id=topic_id, execution=execution)
             try:
                 final = await resume_active_dialog(
@@ -540,7 +537,7 @@ async def nudge_yadreno_dialog(callback: CallbackQuery):
             if final is not None:
                 await _deliver_final_response(progress.final_target, final, topic_id, execution=execution)
                 return
-        await answer_page(callback, "yaa_no_updates_notice", show_alert=False)
+        await answer_screen(callback, "yaa_no_updates_notice", show_alert=False)
         return
 
     active_request_id = get_active_request_id(
@@ -551,8 +548,8 @@ async def nudge_yadreno_dialog(callback: CallbackQuery):
         callback.from_user.id,
         topic_id=topic_id,
     ):
-        await answer_page(callback, "yaa_recovering_notice")
-        progress = _YadrenoProgressRenderer(await render_page(callback.message, "yaa_progress", context={"data": yadreno_page_data(topic_id, controls="agent", content=latest.progress.content, is_task=latest.progress.event == "task_update", active_request=active_request_id is not None, is_hub_status=latest.event == "hub_status", orphaned=latest.hub_status in {"orphan_suspected", "orphan_confirmed"}, unsafe=latest.hub_status == "unsafe_unknown")}, execution=execution) or callback.message, topic_id=topic_id, execution=execution)
+        await answer_screen(callback, "yaa_recovering_notice")
+        progress = _YadrenoProgressRenderer(await render_screen(callback.message, "yaa_progress", context={"data": yadreno_page_data(topic_id, controls="agent", content=latest.progress.content, is_task=latest.progress.event == "task_update", active_request=active_request_id is not None, is_hub_status=latest.event == "hub_status", orphaned=latest.hub_status in {"orphan_suspected", "orphan_confirmed"}, unsafe=latest.hub_status == "unsafe_unknown")}, execution=execution) or callback.message, topic_id=topic_id, execution=execution)
         try:
             final = await resume_active_dialog(
                 callback.from_user.id,
@@ -568,8 +565,8 @@ async def nudge_yadreno_dialog(callback: CallbackQuery):
             await _deliver_final_response(progress.final_target, final, topic_id, execution=execution)
             return
 
-    await render_page(callback.message, "yaa_progress", context={"data": yadreno_page_data(topic_id, controls="agent", content=latest.progress.content, is_task=latest.progress.event == "task_update", active_request=active_request_id is not None, is_hub_status=latest.event == "hub_status", orphaned=latest.hub_status in {"orphan_suspected", "orphan_confirmed"}, unsafe=latest.hub_status == "unsafe_unknown")}, execution=execution)
-    await answer_page(callback, "yaa_updated_notice")
+    await render_screen(callback.message, "yaa_progress", context={"data": yadreno_page_data(topic_id, controls="agent", content=latest.progress.content, is_task=latest.progress.event == "task_update", active_request=active_request_id is not None, is_hub_status=latest.event == "hub_status", orphaned=latest.hub_status in {"orphan_suspected", "orphan_confirmed"}, unsafe=latest.hub_status == "unsafe_unknown")}, execution=execution)
+    await answer_screen(callback, "yaa_updated_notice")
 
 
 @router.callback_query(F.data == "admin_yadreno_set_key")
@@ -577,7 +574,7 @@ async def start_yadreno_key_input(callback: CallbackQuery, state: FSMContext):
     """Switches the administrator to api_key input mode."""
     execution = build_telegram_execution_context(callback)
     if not is_admin(callback.from_user.id):
-        await answer_page(callback, "system_access_denied", show_alert=True)
+        await answer_screen(callback, "yaa_access_denied", show_alert=True)
         return
 
     await state.set_state(AdminStates.yadreno_waiting_api_key)
@@ -585,7 +582,7 @@ async def start_yadreno_key_input(callback: CallbackQuery, state: FSMContext):
         yadreno_editing_message=callback.message,
         yadreno_editing_message_id=callback.message.message_id,
     )
-    await render_page(callback.message, "yaa_key_prompt", context={"data": yadreno_page_data(controls="key")}, execution=execution)
+    await render_screen(callback.message, "yaa_key_prompt", context={"data": yadreno_page_data(controls="key")}, execution=execution)
     await callback.answer()
 
 
@@ -611,7 +608,7 @@ async def save_yadreno_key(message: Message, state: FSMContext):
         pass
 
     if api_key is None:
-        await render_page(editing_message or message, "yaa_key_invalid", context={"data": yadreno_page_data(controls="key")}, execution=execution, force_new=editing_message is None)
+        await render_screen(editing_message or message, "yaa_key_invalid", context={"data": yadreno_page_data(controls="key")}, execution=execution, force_new=editing_message is None)
         return
 
     set_yadreno_admin_api_key(api_key)
@@ -620,7 +617,7 @@ async def save_yadreno_key(message: Message, state: FSMContext):
 
     await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_CUSTOMIZATION_TOPIC_ID)
     target = editing_message or message
-    await render_page(target, "yaa_key_saved", context={"data": await _assistant_entry_data(message.from_user.id, server_ip=server_ip)}, execution=execution, force_new=editing_message is None)
+    await render_screen(target, "yaa_key_saved", context={"data": yadreno_page_data(controls="customization", server_ip=server_ip)}, execution=execution, force_new=editing_message is None)
 
 
 @router.message(Command("cancel"), AdminStates.yadreno_chat)
@@ -632,7 +629,7 @@ async def cancel_yadreno_dialog(message: Message, state: FSMContext):
     topic_id = await _current_yadreno_chat_topic_id(state)
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     try:
@@ -649,7 +646,7 @@ async def cancel_yadreno_dialog(message: Message, state: FSMContext):
         message.from_user.id,
         topic_id=topic_id,
     ) is not None
-    await render_page(message, "yaa_cancel_state", context={"data": yadreno_page_data(topic_id, controls="agent", active_request=request_active)}, execution=execution, force_new=True)
+    await render_screen(message, "yaa_cancel_state", context={"data": yadreno_page_data(topic_id, controls="agent", active_request=request_active)}, execution=execution, force_new=True)
 
 
 @router.message(AdminStates.yadreno_chat, F.text, ~F.text.startswith('/'))
@@ -662,11 +659,11 @@ async def handle_yadreno_chat_message(message: Message, state: FSMContext):
     topic_id = await _current_yadreno_chat_topic_id(state)
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     text = _message_prompt_text(message, topic_id)
-    thinking = await render_page(message, "yaa_thinking", context={"data": yadreno_page_data(topic_id, controls="agent")}, execution=execution, force_new=True)
+    thinking = await render_screen(message, "yaa_thinking", context={"data": yadreno_page_data(topic_id, controls="agent")}, execution=execution, force_new=True)
     progress = _YadrenoProgressRenderer(thinking or message, topic_id=topic_id, execution=execution)
     bound_page, bound_page_before = _capture_bound_yaa_page_state(
         message.from_user.id,
@@ -1165,7 +1162,7 @@ async def _process_yadreno_album_buffer(buffer: _YadrenoAlbumBuffer) -> None:
         buffer.user_id,
         buffer.topic_id,
     )
-    thinking = await render_page(buffer.first_message, "yaa_upload_album", context={"data": yadreno_page_data(buffer.topic_id, controls="agent")}, execution=execution, force_new=True)
+    thinking = await render_screen(buffer.first_message, "yaa_upload_album", context={"data": yadreno_page_data(buffer.topic_id, controls="agent")}, execution=execution, force_new=True)
     progress = _YadrenoProgressRenderer(thinking or buffer.first_message, topic_id=buffer.topic_id, execution=execution)
 
     uploads: list[YadrenoAdminUpload] = []
@@ -1265,7 +1262,7 @@ async def _handle_broadcast_yaa(
             message.photo[-1].file_id,
         )
         if staged_photo.get("status") != "ok":
-            await render_page(message, "yaa_broadcast_photo_conflict", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="broadcast")}, execution=execution, force_new=True)
+            await render_screen(message, "yaa_broadcast_photo_conflict", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="broadcast")}, execution=execution, force_new=True)
             return
     try:
         new_chat = await start_new_chat(
@@ -1277,7 +1274,7 @@ async def _handle_broadcast_yaa(
         await _show_yadreno_error(message, error, message.from_user.id, YADRENO_ADMIN_BROADCAST_TOPIC_ID, execution=execution, broadcast=True, force_new=True)
         return
     if new_chat.status != "ok":
-        await render_page(message, "yaa_broadcast_busy", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="broadcast", content=new_chat.response_text)}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_broadcast_busy", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="broadcast", content=new_chat.response_text)}, execution=execution, force_new=True)
         return
 
     await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_BROADCAST_TOPIC_ID)
@@ -1303,7 +1300,7 @@ async def _handle_broadcast_yaa(
             separators=(",", ":"),
         )
     )
-    status_message = await render_page(message, "yaa_broadcast_preparing", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="agent")}, execution=execution, force_new=True)
+    status_message = await render_screen(message, "yaa_broadcast_preparing", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="agent")}, execution=execution, force_new=True)
     progress = _YadrenoProgressRenderer(status_message or message, topic_id=YADRENO_ADMIN_BROADCAST_TOPIC_ID, execution=execution)
     try:
         await message.delete()
@@ -1347,12 +1344,12 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
     is_broadcast_surface = current_state == AdminStates.broadcast_menu.state
     task_html = _extract_yaa_task_html(message, command)
     if not (command.args or "").strip():
-        await render_page(message, "yaa_command_prompt", context={"data": yadreno_page_data(controls="none", broadcast_surface=is_broadcast_surface)}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_command_prompt", context={"data": yadreno_page_data(controls="none", broadcast_surface=is_broadcast_surface)}, execution=execution, force_new=True)
         return
 
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     if is_broadcast_surface:
@@ -1366,7 +1363,7 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
 
     page_context = get_page_context(message.from_user.id)
     if not page_context:
-        await render_page(message, "yaa_page_context_missing", context={"data": yadreno_page_data(controls="none")}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_page_context_missing", context={"data": yadreno_page_data(controls="none")}, execution=execution, force_new=True)
         return
 
     try:
@@ -1378,7 +1375,7 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
     try:
         backup_path = await asyncio.to_thread(create_bot_database_backup)
     except Exception as e:
-        await render_page(message, "yaa_backup_failed", context={"data": yadreno_page_data(controls="none", detail=str(e))}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_backup_failed", context={"data": yadreno_page_data(controls="none", detail=str(e))}, execution=execution, force_new=True)
         return
 
     before = _serialize_for_compare(_get_yaa_editable_state(
@@ -1394,7 +1391,7 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
             await _show_yadreno_error(message, error, message.from_user.id, YADRENO_ADMIN_YAA_TOPIC_ID, execution=execution, force_new=True)
             return
         if reset.status != "ok":
-            await render_page(message, "yaa_error_request", context={"data": yadreno_page_data(YADRENO_ADMIN_YAA_TOPIC_ID, controls="chat", detail=reset.response_text)}, execution=execution, force_new=True)
+            await render_screen(message, "yaa_error_request", context={"data": yadreno_page_data(YADRENO_ADMIN_YAA_TOPIC_ID, controls="chat", detail=reset.response_text)}, execution=execution, force_new=True)
             return
         clear_yaa_page_binding(message.from_user.id, YADRENO_ADMIN_YAA_TOPIC_ID)
     binding = remember_yaa_page_binding(
@@ -1405,7 +1402,7 @@ async def handle_yaa_command(message: Message, command: CommandObject, state: FS
         attachment=attachment,
     )
     await _activate_yadreno_chat_lane(state, YADRENO_ADMIN_YAA_TOPIC_ID)
-    status_message = await render_page(message, "yaa_working", context={"data": yadreno_page_data(YADRENO_ADMIN_YAA_TOPIC_ID, controls="agent")}, execution=execution, force_new=True)
+    status_message = await render_screen(message, "yaa_working", context={"data": yadreno_page_data(YADRENO_ADMIN_YAA_TOPIC_ID, controls="agent")}, execution=execution, force_new=True)
     progress = _YadrenoProgressRenderer(status_message or message, topic_id=YADRENO_ADMIN_YAA_TOPIC_ID, execution=execution)
     try:
         await message.delete()
@@ -1461,11 +1458,11 @@ async def handle_yadreno_chat_attachment(message: Message, state: FSMContext):
             message.photo[-1].file_id,
         )
         if staged_photo.get("status") != "ok":
-            await render_page(message, "yaa_broadcast_photo_stale", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="broadcast")}, execution=execution, force_new=True)
+            await render_screen(message, "yaa_broadcast_photo_stale", context={"data": yadreno_page_data(YADRENO_ADMIN_BROADCAST_TOPIC_ID, controls="broadcast")}, execution=execution, force_new=True)
             return
     api_key = get_yadreno_admin_api_key()
     if not api_key:
-        await render_page(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_no_key", context={"data": yadreno_page_data(controls="no_key")}, execution=execution, force_new=True)
         return
 
     if message.media_group_id:
@@ -1476,7 +1473,7 @@ async def handle_yadreno_chat_attachment(message: Message, state: FSMContext):
     metadata_only = _is_metadata_only_media(message)
     attachment_context = _extract_chat_attachment_context(message)
     if metadata_only and not raw_prompt:
-        await render_page(message, "yaa_metadata_task_required", context={"data": yadreno_page_data(topic_id, controls="chat")}, execution=execution, force_new=True)
+        await render_screen(message, "yaa_metadata_task_required", context={"data": yadreno_page_data(topic_id, controls="chat")}, execution=execution, force_new=True)
         return
 
     prompt = raw_prompt
@@ -1493,7 +1490,7 @@ async def handle_yadreno_chat_attachment(message: Message, state: FSMContext):
                 else "Проанализируй приложенный файл."
             )
     prompt = f"{prompt}{attachment_context}"
-    thinking = await render_page(message, "yaa_upload", context={"data": yadreno_page_data(topic_id, controls="agent", metadata_only=metadata_only)}, execution=execution, force_new=True)
+    thinking = await render_screen(message, "yaa_upload", context={"data": yadreno_page_data(topic_id, controls="agent", metadata_only=metadata_only)}, execution=execution, force_new=True)
     progress = _YadrenoProgressRenderer(thinking or message, topic_id=topic_id, execution=execution)
 
     uploads: list[YadrenoAdminUpload] = []

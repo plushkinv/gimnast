@@ -1,14 +1,14 @@
 """Administrator builder, run recovery, and bounded event diagnostics."""
 from __future__ import annotations
 
-import json
 import uuid
 from collections.abc import Mapping
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery
 
+from bot.handlers.admin.field_editor import saves, start_edit
 from bot.adapters.telegram.context import build_telegram_execution_context
 from bot.adapters.telegram.page_delivery import answer_page
 from bot.services.authorization import AuthorizationDenied
@@ -22,20 +22,18 @@ from bot.services.workflow_runtime import (
     cancel_workflow_run, execute_workflow_run, hydrate_workflow_run, resume_workflow_admin,
     retry_workflow_run, start_workflow_run,
 )
-from bot.states.admin_states import AdminStates
 from bot.utils.admin import (
     can_manage_events, can_manage_workflows, can_view_events, can_view_forms,
     can_view_jobs, can_view_workflows,
 )
 from bot.utils.page_renderer import render_page
-from bot.utils.text import get_message_text_for_storage
 from bot.utils.user_pages import pagination_data
 from database.requests import (
     get_event_record, get_workflow, get_workflow_revision, get_workflow_run, get_workflow_step,
     get_workflow_steps, get_workflow_step_run, list_workflow_step_runs,
     list_background_jobs, list_workflow_revision_records,
     list_domain_event_records, list_event_delivery_records, list_workflow_runs,
-    list_workflows, retry_event_record,
+    list_workflows,
 )
 
 router = Router()
@@ -122,18 +120,17 @@ async def admin_workflow_create(callback: CallbackQuery, state: FSMContext) -> N
     if _denied(callback.from_user.id, manage=True):
         await _answer_denied(callback)
         return
-    await state.set_state(AdminStates.workflow_create_json)
-    await render_page(callback, "admin_workflow_create")
+    await start_edit(callback, state, "workflow_create", permission="core.workflows.manage",
+                     parent="admin_workflows", initial=None)
     await callback.answer()
 
 
-@router.message(AdminStates.workflow_create_json)
-async def admin_workflow_create_input(message: Message, state: FSMContext) -> None:
+@saves('workflow_create')
+async def admin_workflow_create_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     try:
-        payload = json.loads(get_message_text_for_storage(message, "plain"))
         if not isinstance(payload, Mapping):
             raise TypeError("json_object_required")
         workflow, _ = create_workflow(
@@ -154,18 +151,17 @@ async def admin_fulfillment_template_create(callback: CallbackQuery, state: FSMC
     if _denied(callback.from_user.id, manage=True):
         await _answer_denied(callback)
         return
-    await state.set_state(AdminStates.fulfillment_template_json)
-    await render_page(callback, "admin_fulfillment_template_create")
+    await start_edit(callback, state, "fulfillment", permission="core.workflows.manage",
+                     parent="admin_workflows", initial=None)
     await callback.answer()
 
 
-@router.message(AdminStates.fulfillment_template_json)
-async def admin_fulfillment_template_input(message: Message, state: FSMContext) -> None:
+@saves('fulfillment')
+async def admin_fulfillment_template_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     try:
-        payload = json.loads(get_message_text_for_storage(message, "plain"))
         if not isinstance(payload, Mapping):
             raise TypeError("json_object_required")
         unknown = set(payload) - {"template_key", "workflow_key", "title", "offer_id", "configuration"}
@@ -204,20 +200,20 @@ async def admin_workflow_revision_edit(callback: CallbackQuery, state: FSMContex
     if revision is None:
         await answer_page(callback, "admin_workflow_revision_missing", show_alert=True)
         return
-    await state.set_state(AdminStates.workflow_revision_json)
     await state.update_data(workflow_revision_id=revision_id, workflow_id=int(revision["workflow_id"]))
-    await render_page(callback, "admin_workflow_revision_edit", context={"data": {"workflow_id": revision["workflow_id"]}})
+    await start_edit(callback, state, "workflow_revision", permission="core.workflows.manage",
+                     parent=f"admin_workflow:{revision['workflow_id']}", initial=revision)
     await callback.answer()
 
 
-@router.message(AdminStates.workflow_revision_json)
-async def admin_workflow_revision_input(message: Message, state: FSMContext) -> None:
+@saves('workflow_revision')
+async def admin_workflow_revision_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     data = await state.get_data()
     try:
-        patch = json.loads(get_message_text_for_storage(message, "plain"))
+        patch = payload
         update_workflow_revision(int(data["workflow_revision_id"]), patch, execution=build_telegram_execution_context(message))
     except (TypeError, ValueError, KeyError, PermissionError):
         await render_page(message, "admin_workflow_save_failed")
@@ -290,9 +286,9 @@ async def admin_workflow_step_detail(callback: CallbackQuery) -> None:
 
 
 async def _start_step_editor(callback: CallbackQuery, state: FSMContext, revision_id: int, step_id: int | None) -> None:
-    await state.set_state(AdminStates.workflow_step_json)
     await state.update_data(workflow_revision_id=revision_id, workflow_step_id=step_id)
-    await render_page(callback, "admin_workflow_step_edit", context={"data": {"revision_id": revision_id, "step_id": step_id}})
+    await start_edit(callback, state, "workflow_step", permission="core.workflows.manage",
+                     parent=f"admin_workflow_steps:{revision_id}", initial=get_workflow_step(step_id) if step_id else None)
 
 
 @router.callback_query(F.data.startswith("admin_workflow_step_add:"))
@@ -318,14 +314,14 @@ async def admin_workflow_step_edit(callback: CallbackQuery, state: FSMContext) -
     await callback.answer()
 
 
-@router.message(AdminStates.workflow_step_json)
-async def admin_workflow_step_input(message: Message, state: FSMContext) -> None:
+@saves('workflow_step')
+async def admin_workflow_step_input(message: CallbackQuery, state: FSMContext, payload: dict) -> None:
     if _denied(message.from_user.id, manage=True):
         await state.clear()
         return
     data = await state.get_data()
     try:
-        spec = json.loads(get_message_text_for_storage(message, "plain"))
+        spec = payload
         save_workflow_step(int(data["workflow_revision_id"]), spec, execution=build_telegram_execution_context(message),
                            step_id=int(data["workflow_step_id"]) if data.get("workflow_step_id") else None)
     except (TypeError, ValueError, KeyError, PermissionError):
